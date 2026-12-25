@@ -101,9 +101,9 @@ mitch-yt-dlp/
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed:
 
-1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `2.0.0.1`) — and its docstring
+1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `2.1.0.0`) — and its docstring
 2. Commit and push to `main`
-3. `git tag v2.0.0.1 && git push origin v2.0.0.1` (using the version you bumped to)
+3. `git tag v2.1.0.0 && git push origin v2.1.0.0` (using the version you bumped to)
 
 The workflow refuses to publish if the tag and `APP_VERSION` disagree, then
 attaches `dist/Mitch-yt-dlp.exe` and `dist/Mitch-yt-dlp.exe.sha256` to the

@@ -23,6 +23,12 @@ const AUDIO_TILE_SUBS = {
 
 const TOAST_LEVELS = new Set(["success", "warning", "danger", "info"]);
 const FINISHED_STATUSES = new Set(["completed", "error", "cancelled"]);
+const CONTAINER_HINTS = {
+  auto: "Auto keeps the best streams.",
+  mp4: "Prefers MP4 (H.264/AAC); remuxes if needed.",
+  mkv: "Best streams, remuxed to MKV.",
+  webm: "WebM streams only; no embedded thumbnail.",
+};
 
 const state = {
   settings: null,
@@ -189,12 +195,21 @@ function renderFragments() {
   byId("fragValue").textContent = String(value);
 }
 
+function updateContainerControls() {
+  const formatKey = state.settings.format_key || "best";
+  byId("containerRow").hidden = formatKey === "audio";
+  const container = state.settings.container || "auto";
+  setActiveByData(".container-chip", "container", container);
+  byId("containerHint").textContent = CONTAINER_HINTS[container] || CONTAINER_HINTS.auto;
+}
+
 function applySettings(settings) {
   state.settings = { ...(state.defaults || {}), ...(settings || {}) };
   const current = state.settings;
 
   setActiveByData("#formatGrid .format-tile", "format", current.format_key);
   byId("audioRow").hidden = current.format_key !== "audio";
+  updateContainerControls();
   setActiveByData(".codec-chip", "codec", current.audio_codec);
   updateAudioTileSub();
 
@@ -225,6 +240,7 @@ function collectSettings() {
   return {
     output_directory: current.output_directory || "",
     format_key: current.format_key || "best",
+    container: current.container || "auto",
     audio_codec: current.audio_codec || "mp3",
     playlist_scope: current.playlist_scope || "all",
     playlist_items: current.playlist_items || "",
@@ -395,6 +411,12 @@ function updatePreviewEstimate() {
   }
 
   const parts = [`<strong>${escapeHtml(label)}</strong>`];
+  if (formatKey !== "audio") {
+    const container = state.settings.container || "auto";
+    if (container !== "auto") {
+      parts.push(`${escapeHtml(container.toUpperCase())} container`);
+    }
+  }
   if (formatKey === "best" && Number(preview.approx_filesize) > 0) {
     parts.push(`<strong>~${escapeHtml(formatBytes(preview.approx_filesize))}</strong>`);
   }
@@ -958,6 +980,16 @@ function bindEvents() {
       state.settings.format_key = tile.dataset.format;
       setActiveByData("#formatGrid .format-tile", "format", tile.dataset.format);
       byId("audioRow").hidden = tile.dataset.format !== "audio";
+      updateContainerControls();
+      updatePreviewEstimate();
+      scheduleSave();
+    });
+  });
+
+  document.querySelectorAll(".container-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.settings.container = chip.dataset.container;
+      updateContainerControls();
       updatePreviewEstimate();
       scheduleSave();
     });

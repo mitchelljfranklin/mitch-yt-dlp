@@ -68,6 +68,7 @@ NOTICE_DANGER = "danger"
 NOTICE_INFO = "info"
 
 FORMAT_KEYS = ("best", "1080", "720", "audio")
+CONTAINERS = ALLOWED_VALUES["container"]
 AUDIO_CODECS = ("mp3", "m4a", "opus", "original")
 PLAYLIST_SCOPES = ("all", "single", "items")
 COOKIE_BROWSERS = ALLOWED_VALUES["cookies_browser"]
@@ -96,8 +97,38 @@ CODEC_LABELS = {
     "original": "Original audio",
 }
 FORMAT_SELECTORS = {
-    "1080": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
-    "720": "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+    "auto": {
+        "1080": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+        "720": "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+    },
+    "mp4": {
+        "best": (
+            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/"
+            "bestvideo[ext=mp4]+bestaudio/best[ext=mp4]/"
+            "bestvideo+bestaudio/best"
+        ),
+        "1080": (
+            "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=1080][ext=mp4]+bestaudio/best[height<=1080][ext=mp4]/"
+            "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+        ),
+        "720": (
+            "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=720][ext=mp4]+bestaudio/best[height<=720][ext=mp4]/"
+            "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+        ),
+    },
+    "webm": {
+        "best": "bestvideo[ext=webm]+bestaudio[ext=webm]/best[ext=webm]",
+        "1080": (
+            "bestvideo[height<=1080][ext=webm]+bestaudio[ext=webm]/"
+            "best[height<=1080][ext=webm]"
+        ),
+        "720": (
+            "bestvideo[height<=720][ext=webm]+bestaudio[ext=webm]/"
+            "best[height<=720][ext=webm]"
+        ),
+    },
 }
 QUALITY_BY_CODEC = {"mp3": "192", "m4a": "256", "opus": "160"}
 
@@ -487,9 +518,32 @@ def validate_filename_template(template):
     return text
 
 
+def validate_container(value):
+    """Validate and return the requested video container key."""
+    container = str(value or "auto").strip().lower()
+    if container not in CONTAINERS:
+        raise ValueError("Choose a valid video container.")
+    return container
+
+
+def video_format_selector(format_key, container):
+    """
+    Return yt-dlp's format selector for a video preset and container.
+
+    ``None`` lets yt-dlp use its own best-quality selector.  MKV can hold any
+    streams, so it keeps the unrestricted Auto selectors and relies on the
+    remux step to pick the container.
+    """
+    if container in ("auto", "mkv"):
+        return FORMAT_SELECTORS["auto"].get(format_key)
+    return FORMAT_SELECTORS[container].get(format_key)
+
+
 def requires_ffmpeg(request):
     """Return ``True`` when the chosen request needs FFmpeg post-processing."""
     if request["format_key"] == "audio" and request["audio_codec"] != "original":
+        return True
+    if request["format_key"] != "audio" and request.get("container", "auto") != "auto":
         return True
     if request["embed_thumbnail"] or request["embed_metadata"]:
         return True
@@ -525,6 +579,8 @@ def validate_job_request(payload):
     if format_key not in FORMAT_KEYS:
         raise ValueError("Choose a valid download format.")
 
+    container = validate_container(payload.get("container"))
+
     audio_codec = str(payload.get("audio_codec") or "mp3")
     if audio_codec not in AUDIO_CODECS:
         raise ValueError("Choose a valid audio format.")
@@ -556,6 +612,7 @@ def validate_job_request(payload):
         "url": url,
         "output_directory": output_directory,
         "format_key": format_key,
+        "container": container,
         "audio_codec": audio_codec,
         "playlist_scope": playlist_scope,
         "playlist_items": playlist_items,
@@ -620,19 +677,33 @@ def build_download_options(
         options["playlist_items"] = request["playlist_items"]
 
     format_key = request["format_key"]
+    container = request.get("container", "auto")
     audio_codec = request["audio_codec"]
+    clip_range = parse_clip_range(request["clip_range"])
+    postprocessors = []
+
     if format_key == "audio":
         options["format"] = AUDIO_ONLY_FORMAT
         if audio_codec != "original":
-            options["postprocessors"] = [
+            postprocessors.append(
                 {
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": audio_codec,
                     "preferredquality": QUALITY_BY_CODEC[audio_codec],
                 }
-            ]
-    elif format_key in FORMAT_SELECTORS:
-        options["format"] = FORMAT_SELECTORS[format_key]
+            )
+    else:
+        format_selector = video_format_selector(format_key, container)
+        if format_selector:
+            options["format"] = format_selector
+        if container != "auto":
+            options["merge_output_format"] = container
+            postprocessors.append(
+                {
+                    "key": "FFmpegVideoRemuxer",
+                    "preferedformat": container,
+                }
+            )
 
     if request["subtitles"]:
         options["writesubtitles"] = True
@@ -641,17 +712,52 @@ def build_download_options(
         options["subtitleslangs"] = list(DEFAULT_SUBTITLE_LANGS)
         options["subtitlesformat"] = DEFAULT_SUBTITLE_FORMAT
         if request["subtitle_embed"] and format_key != "audio":
-            options["embedsubtitles"] = True
-
-    if request["embed_thumbnail"]:
-        options["embedthumbnail"] = True
-
-    if request["embed_metadata"]:
-        options["addmetadata"] = True
-        options["addchapters"] = True
+            postprocessors.append(
+                {
+                    "key": "FFmpegEmbedSubtitle",
+                    "already_have_subtitle": True,
+                }
+            )
 
     if request["sponsorblock"]:
-        options["sponsorblock_remove"] = set(SPONSORBLOCK_CATEGORIES)
+        postprocessors.insert(
+            0,
+            {
+                "key": "SponsorBlock",
+                "categories": set(SPONSORBLOCK_CATEGORIES),
+                "when": "after_filter",
+            },
+        )
+        postprocessors.append(
+            {
+                "key": "ModifyChapters",
+                "remove_sponsor_segments": set(SPONSORBLOCK_CATEGORIES),
+                "force_keyframes": clip_range is not None,
+            }
+        )
+
+    if request["embed_metadata"]:
+        postprocessors.append(
+            {
+                "key": "FFmpegMetadata",
+                "add_metadata": True,
+                "add_chapters": True,
+                "add_infojson": False,
+            }
+        )
+
+    if request["embed_thumbnail"]:
+        # WebM cannot carry an embedded thumbnail, and "original audio" may
+        # land in a container that cannot hold cover art either.
+        thumbnail_supported = (
+            audio_codec != "original" if format_key == "audio" else container != "webm"
+        )
+        if thumbnail_supported:
+            options["writethumbnail"] = True
+            postprocessors.append({"key": "EmbedThumbnail"})
+
+    if postprocessors:
+        options["postprocessors"] = postprocessors
 
     if request["skip_downloaded"]:
         download_archive = archive_path or archive_file_path()
@@ -673,7 +779,6 @@ def build_download_options(
     if request["parallel_fragments"] > 1:
         options["concurrent_fragment_downloads"] = request["parallel_fragments"]
 
-    clip_range = parse_clip_range(request["clip_range"])
     if clip_range is not None:
         start_seconds, end_seconds = clip_range
         options["download_ranges"] = make_range_callback(start_seconds, end_seconds)

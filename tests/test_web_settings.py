@@ -25,6 +25,7 @@ def test_roundtrip_preserves_every_setting(tmp_path):
     settings = {
         "output_directory": r"C:\Users\home\Downloads",
         "format_key": "audio",
+        "container": "mkv",
         "audio_codec": "opus",
         "playlist_scope": "items",
         "playlist_items": "1-5, 8, 12",
@@ -67,6 +68,7 @@ def test_unknown_keys_and_wrong_types_are_ignored():
         {
             "unknown_key": "ignored",
             "format_key": 1080,
+            "container": 42,
             "subtitles": "yes",
             "parallel_fragments": True,
             "playlist_items": 42,
@@ -76,6 +78,7 @@ def test_unknown_keys_and_wrong_types_are_ignored():
 
     assert "unknown_key" not in settings
     assert settings["format_key"] == DEFAULT_SETTINGS["format_key"]
+    assert settings["container"] == DEFAULT_SETTINGS["container"]
     assert settings["subtitles"] is DEFAULT_SETTINGS["subtitles"]
     assert settings["parallel_fragments"] == DEFAULT_SETTINGS["parallel_fragments"]
     assert settings["playlist_items"] == ""
@@ -86,6 +89,7 @@ def test_unknown_keys_and_wrong_types_are_ignored():
     "key, value",
     [
         ("format_key", "4k"),
+        ("container", "avi"),
         ("audio_codec", "flac"),
         ("playlist_scope", "first"),
         ("cookies_browser", "safari"),

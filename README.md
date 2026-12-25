@@ -31,6 +31,7 @@
 - **Modern desktop interface** — a dark, focused pywebview window with a native WebView2 renderer and a built-in app logo
 - **Live preview** — paste a link and see the title, channel, duration, thumbnail, playlist count, and estimated size before downloading
 - **Download presets** — Best quality, 1080p, 720p, or Audio only (MP3, M4A, Opus, or original audio)
+- **Video container choice** — Auto keeps the best streams (often WebM for YouTube), or pick MP4 (most compatible), MKV, or WebM; FFmpeg remuxes single-format files when needed
 - **Playlist control** — download a whole playlist, just the video in a mixed link, or picked items like `1-5, 8, 12`
 - **Finishing touches** — English subtitles (manual + auto-generated, optional embed), embedded thumbnail, metadata + chapters, SponsorBlock cuts, and an archive for skipping videos you already downloaded
 - **Power tools** — cookies from Brave, Edge, Chrome, Firefox, Chromium, Opera, or Vivaldi, a Netscape-format `cookies.txt` file option, friendly speed limits (`5 MB/s`), parallel fragments, clip ranges (`00:30-12:00`), and filename templates

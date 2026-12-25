@@ -168,7 +168,6 @@
               <span class="eyebrow">Download as</span>
               <span class="helper">Best quality merges the best video + audio</span>
             </div>
-            <span class="custom-format" title="Custom format strings are not available in this build yet"><svg class="icon"><use href="#i-sliders"/></svg>Custom format</span>
           </div>
 
           <div class="format-grid" id="formatGrid" role="group" aria-label="Download format">
@@ -212,6 +211,15 @@
             <button class="codec-chip" type="button" data-codec="m4a">M4A · 256 kbps</button>
             <button class="codec-chip" type="button" data-codec="opus">Opus · 160 kbps</button>
             <button class="codec-chip" type="button" data-codec="original">Original audio (no re-encode)</button>
+          </div>
+
+          <div class="container-row" id="containerRow">
+            <span class="field-label">Video container</span>
+            <button class="container-chip active" type="button" data-container="auto" title="Best available streams in their natural container">Auto</button>
+            <button class="container-chip" type="button" data-container="mp4" title="Prefer H.264/AAC MP4 streams, with remux fallback">MP4 · most compatible</button>
+            <button class="container-chip" type="button" data-container="mkv" title="Best streams in a Matroska container">MKV</button>
+            <button class="container-chip" type="button" data-container="webm" title="WebM streams only (VP9/AV1 + Opus); thumbnails are not embedded">WebM</button>
+            <span class="container-hint" id="containerHint">Auto keeps the best streams.</span>
           </div>
         </section>
 
@@ -329,7 +337,7 @@
               <div class="cookie-file-row">
                 <span class="adv-control cookie-file">
                   <svg class="icon"><use href="#i-archive"/></svg>
-                  <input id="cookiesFileInput" readonly placeholder="None — export cookies.txt from your browser" aria-label="Cookies file" title="Cookies file">
+                  <input id="cookiesFileInput" readonly placeholder="None — choose cookies.txt" aria-label="Cookies file" title="Cookies file">
                 </span>
                 <button class="btn btn-soft small" id="browseCookiesBtn" type="button">Browse</button>
                 <button class="icon-button bordered" id="clearCookiesBtn" type="button" disabled aria-label="Clear cookies file" title="Clear cookies file">

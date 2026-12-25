@@ -246,6 +246,7 @@ def test_save_settings_persists_valid_values(isolated_api, tmp_path):
         {
             "output_directory": str(alternate_folder),
             "format_key": "audio",
+            "container": "mp4",
             "audio_codec": "opus",
             "playlist_scope": "items",
             "playlist_items": "1, 3-5",
@@ -270,6 +271,7 @@ def test_save_settings_persists_valid_values(isolated_api, tmp_path):
     saved = isolated_api.storage["saved"][-1]
     assert saved["output_directory"] == str(alternate_folder)
     assert saved["format_key"] == "audio"
+    assert saved["container"] == "mp4"
     assert saved["audio_codec"] == "opus"
     assert saved["playlist_items"] == "1, 3-5"
     assert saved["cookies_file"] == str(tmp_path / "cookies.txt")

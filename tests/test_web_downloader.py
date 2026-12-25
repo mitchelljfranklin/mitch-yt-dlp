@@ -33,6 +33,7 @@ def make_payload(tmp_path, **overrides):
         "url": "https://example.com/video",
         "output_directory": str(tmp_path),
         "format_key": "best",
+        "container": "auto",
         "audio_codec": "mp3",
         "playlist_scope": "all",
         "playlist_items": "",
@@ -470,6 +471,9 @@ def test_requires_ffmpeg_flags(tmp_path):
 
     cases = [
         {"format_key": "audio", "audio_codec": "mp3"},
+        {"container": "mp4"},
+        {"container": "mkv"},
+        {"container": "webm"},
         {"embed_thumbnail": True},
         {"embed_metadata": True},
         {"sponsorblock": True},
@@ -487,6 +491,17 @@ def test_requires_ffmpeg_flags(tmp_path):
                 "audio_codec": "original",
                 "subtitles": True,
                 "subtitle_embed": True,
+            }
+        )
+        is False
+    )
+    assert (
+        requires_ffmpeg(
+            {
+                **base,
+                "format_key": "audio",
+                "audio_codec": "original",
+                "container": "mp4",
             }
         )
         is False
@@ -511,6 +526,7 @@ def test_validate_job_request_cleans_defaults(tmp_path, patched_engine):
 
     assert request["url"] == "https://example.com/video"
     assert request["format_key"] == "audio"
+    assert request["container"] == "auto"
     assert request["filename_template"] == web_downloader.DEFAULT_FILENAME_TEMPLATE
     assert request["playlist_items"] == ""
     assert request["parallel_fragments"] == 4
@@ -543,6 +559,7 @@ def test_validate_job_request_requires_existing_output_directory(
     "overrides",
     [
         {"format_key": "4k"},
+        {"container": "avi"},
         {"audio_codec": "flac"},
         {"playlist_scope": "first"},
         {"cookies_browser": "safari"},
@@ -575,6 +592,23 @@ def test_validate_job_request_keeps_playlist_items_only_for_items_scope(
 
     assert request["playlist_scope"] == "items"
     assert request["playlist_items"] == "1-3, 8"
+
+
+@pytest.mark.parametrize("container", ["auto", "mp4", "mkv", "webm", " MP4 "])
+def test_validate_container_accepts_supported_values(container):
+    expected = container.strip().lower()
+    assert web_downloader.validate_container(container) == expected
+
+
+def test_validate_container_rejects_unknown_values():
+    with pytest.raises(ValueError, match="valid video container"):
+        web_downloader.validate_container("avi")
+
+
+def test_validate_job_request_includes_container(tmp_path, patched_engine):
+    request = validate_job_request(make_payload(tmp_path, container="mp4"))
+
+    assert request["container"] == "mp4"
 
 
 def test_validate_job_request_blocks_ffmpeg_work_when_ffmpeg_missing(
@@ -691,16 +725,13 @@ def test_build_download_options_defaults(tmp_path):
     for key in [
         "format",
         "postprocessors",
+        "merge_output_format",
+        "writethumbnail",
         "playlist_items",
         "writesubtitles",
         "writeautomaticsub",
         "subtitleslangs",
         "subtitlesformat",
-        "embedsubtitles",
-        "embedthumbnail",
-        "addmetadata",
-        "addchapters",
-        "sponsorblock_remove",
         "download_archive",
         "cookiesfrombrowser",
         "ratelimit",
@@ -769,7 +800,7 @@ def test_build_download_options_resolution_caps(tmp_path, format_key):
         request, None, object(), ffmpeg_location=None, archive_path="unused"
     )
 
-    assert options["format"] == web_downloader.FORMAT_SELECTORS[format_key]
+    assert options["format"] == web_downloader.FORMAT_SELECTORS["auto"][format_key]
 
 
 def test_build_download_options_subtitles_manual_and_embedded(tmp_path):
@@ -785,7 +816,9 @@ def test_build_download_options_subtitles_manual_and_embedded(tmp_path):
     assert "writeautomaticsub" not in options
     assert options["subtitleslangs"] == ["en.*"]
     assert options["subtitlesformat"] == "srt/vtt/best"
-    assert options["embedsubtitles"] is True
+    assert {"key": "FFmpegEmbedSubtitle", "already_have_subtitle": True} in options[
+        "postprocessors"
+    ]
 
 
 def test_build_download_options_subtitles_auto_without_embed(tmp_path):
@@ -799,7 +832,7 @@ def test_build_download_options_subtitles_auto_without_embed(tmp_path):
 
     assert options["writesubtitles"] is True
     assert options["writeautomaticsub"] is True
-    assert "embedsubtitles" not in options
+    assert "postprocessors" not in options
 
 
 def test_build_download_options_audio_subtitles_are_not_embedded(tmp_path):
@@ -816,29 +849,203 @@ def test_build_download_options_audio_subtitles_are_not_embedded(tmp_path):
     )
 
     assert options["writesubtitles"] is True
-    assert "embedsubtitles" not in options
+    assert "postprocessors" not in options
 
 
-def test_build_download_options_thumbnail_and_metadata_flags(tmp_path):
+def test_build_download_options_thumbnail_and_metadata_postprocessors(tmp_path):
     request = make_request(tmp_path, embed_thumbnail=True, embed_metadata=True)
 
     options = build_download_options(
         request, None, object(), ffmpeg_location=None, archive_path="unused"
     )
 
-    assert options["embedthumbnail"] is True
-    assert options["addmetadata"] is True
-    assert options["addchapters"] is True
+    assert options["writethumbnail"] is True
+    assert options["postprocessors"] == [
+        {
+            "key": "FFmpegMetadata",
+            "add_metadata": True,
+            "add_chapters": True,
+            "add_infojson": False,
+        },
+        {"key": "EmbedThumbnail"},
+    ]
 
 
-def test_build_download_options_sponsorblock_categories(tmp_path):
+def test_build_download_options_sponsorblock_postprocessors(tmp_path):
     request = make_request(tmp_path, sponsorblock=True)
 
     options = build_download_options(
         request, None, object(), ffmpeg_location=None, archive_path="unused"
     )
 
-    assert options["sponsorblock_remove"] == {"sponsor", "intro", "selfpromo"}
+    assert options["postprocessors"] == [
+        {
+            "key": "SponsorBlock",
+            "categories": {"sponsor", "intro", "selfpromo"},
+            "when": "after_filter",
+        },
+        {
+            "key": "ModifyChapters",
+            "remove_sponsor_segments": {"sponsor", "intro", "selfpromo"},
+            "force_keyframes": False,
+        },
+    ]
+
+
+def test_build_download_options_container_mp4_prefers_mp4_streams(tmp_path):
+    request = make_request(tmp_path, format_key="best", container="mp4")
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["format"] == web_downloader.FORMAT_SELECTORS["mp4"]["best"]
+    assert options["merge_output_format"] == "mp4"
+    assert {
+        "key": "FFmpegVideoRemuxer",
+        "preferedformat": "mp4",
+    } in options["postprocessors"]
+
+
+@pytest.mark.parametrize("format_key", ["1080", "720"])
+def test_build_download_options_container_mp4_resolution_selectors(
+    tmp_path, format_key
+):
+    request = make_request(tmp_path, format_key=format_key, container="mp4")
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["format"] == web_downloader.FORMAT_SELECTORS["mp4"][format_key]
+    assert options["merge_output_format"] == "mp4"
+
+
+def test_build_download_options_container_mkv_uses_best_streams(tmp_path):
+    request = make_request(tmp_path, format_key="1080", container="mkv")
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["format"] == web_downloader.FORMAT_SELECTORS["auto"]["1080"]
+    assert options["merge_output_format"] == "mkv"
+    assert options["postprocessors"] == [
+        {"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"}
+    ]
+
+    best_options = build_download_options(
+        make_request(tmp_path, container="mkv"),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert "format" not in best_options
+    assert best_options["merge_output_format"] == "mkv"
+
+
+def test_build_download_options_container_webm_restricts_streams_and_skips_thumbnail(
+    tmp_path,
+):
+    request = make_request(
+        tmp_path,
+        format_key="best",
+        container="webm",
+        embed_thumbnail=True,
+    )
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["format"] == web_downloader.FORMAT_SELECTORS["webm"]["best"]
+    assert options["merge_output_format"] == "webm"
+    assert options["postprocessors"] == [
+        {"key": "FFmpegVideoRemuxer", "preferedformat": "webm"}
+    ]
+    assert "writethumbnail" not in options
+
+
+def test_build_download_options_audio_ignores_container(tmp_path):
+    request = make_request(
+        tmp_path, format_key="audio", audio_codec="mp3", container="mp4"
+    )
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["format"] == web_downloader.AUDIO_ONLY_FORMAT
+    assert "merge_output_format" not in options
+    assert options["postprocessors"] == [
+        {
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }
+    ]
+
+
+def test_build_download_options_audio_thumbnail_only_when_supported(tmp_path):
+    transcoded = build_download_options(
+        make_request(
+            tmp_path, format_key="audio", audio_codec="mp3", embed_thumbnail=True
+        ),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert transcoded["writethumbnail"] is True
+    assert {"key": "EmbedThumbnail"} in transcoded["postprocessors"]
+
+    original = build_download_options(
+        make_request(
+            tmp_path, format_key="audio", audio_codec="original", embed_thumbnail=True
+        ),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert "writethumbnail" not in original
+    assert "postprocessors" not in original
+
+
+def test_build_download_options_full_postprocessor_order(tmp_path):
+    request = make_request(
+        tmp_path,
+        format_key="best",
+        container="mp4",
+        subtitles=True,
+        subtitle_embed=True,
+        sponsorblock=True,
+        embed_metadata=True,
+        embed_thumbnail=True,
+        clip_range="00:30-12:00",
+    )
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert [postprocessor["key"] for postprocessor in options["postprocessors"]] == [
+        "SponsorBlock",
+        "FFmpegVideoRemuxer",
+        "FFmpegEmbedSubtitle",
+        "ModifyChapters",
+        "FFmpegMetadata",
+        "EmbedThumbnail",
+    ]
+    modify_chapters = next(
+        postprocessor
+        for postprocessor in options["postprocessors"]
+        if postprocessor["key"] == "ModifyChapters"
+    )
+    assert modify_chapters["force_keyframes"] is True
+    assert options["force_keyframes_at_cuts"] is True
+    assert options["merge_output_format"] == "mp4"
 
 
 def test_build_download_options_skip_downloaded_uses_archive(tmp_path):

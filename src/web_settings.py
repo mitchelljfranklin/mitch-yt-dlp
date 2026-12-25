@@ -21,6 +21,7 @@ MIN_PARALLEL_FRAGMENTS = 1
 DEFAULT_SETTINGS = {
     "output_directory": "",
     "format_key": "best",
+    "container": "auto",
     "audio_codec": "mp3",
     "playlist_scope": "all",
     "playlist_items": "",
@@ -41,6 +42,7 @@ DEFAULT_SETTINGS = {
 
 ALLOWED_VALUES = {
     "format_key": ("best", "1080", "720", "audio"),
+    "container": ("auto", "mp4", "mkv", "webm"),
     "audio_codec": ("mp3", "m4a", "opus", "original"),
     "playlist_scope": ("all", "single", "items"),
     "cookies_browser": (
