@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Mitch-yt-dlp — feature shortlist for the pywebview concept</title>
+<style>
+  :root {
+    --bg: #060d17;
+    --line: rgba(148, 180, 224, 0.14);
+    --line-soft: rgba(148, 180, 224, 0.09);
+    --text: #eef5ff;
+    --muted: #94aecf;
+    --dim: #6d88a9;
+    --accent: #38bdf8;
+    --accent-soft: #7dd3fc;
+    --orange: #fdba74;
+    --green: #6ee7b7;
+    --violet: #c4b5fd;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+  body {
+    background:
+      radial-gradient(900px 520px at 12% -6%, rgba(14, 165, 233, 0.16), transparent 62%),
+      radial-gradient(760px 480px at 94% 4%, rgba(255, 159, 67, 0.07), transparent 60%),
+      #060d17;
+  }
+  .page { width: 1232px; margin: 20px auto; padding: 28px 30px 30px; border-radius: 20px; border: 1px solid rgba(125, 180, 255, 0.17); background: linear-gradient(180deg, #0f1d31 0%, #0b1626 55%, #091321 100%); box-shadow: 0 36px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 22px; }
+  .kick { display: inline-flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-soft); margin-bottom: 8px; }
+  .kick i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px rgba(56, 189, 248, 0.8); }
+  h1 { margin: 0 0 7px; font-size: 27px; letter-spacing: -0.5px; font-weight: 750; color: #f6faff; }
+  .lede { margin: 0; max-width: 720px; font-size: 12.5px; line-height: 1.55; color: #9ab5d6; }
+  .legend { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; padding-top: 8px; flex: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; font-size: 9.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; border: 1px solid transparent; }
+  .pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .p1 { color: #7dd3fc; background: rgba(56, 189, 248, 0.1); border-color: rgba(56, 189, 248, 0.26); }
+  .p2 { color: #fcd9ae; background: rgba(255, 159, 67, 0.1); border-color: rgba(255, 159, 67, 0.25); }
+  .p3 { color: #c4b5fd; background: rgba(167, 139, 250, 0.1); border-color: rgba(167, 139, 250, 0.25); }
+  .legend small { font-size: 9.5px; color: var(--dim); }
+
+  .section-title { display: flex; align-items: baseline; gap: 9px; margin: 20px 0 9px; }
+  .section-title h2 { margin: 0; font-size: 12px; font-weight: 750; letter-spacing: 0.09em; text-transform: uppercase; color: #b9d2f0; }
+  .section-title span { font-size: 10.5px; color: var(--dim); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .fcard { position: relative; padding: 12px 13px 12px; border-radius: 13px; background: linear-gradient(180deg, rgba(24, 44, 71, 0.82), rgba(14, 29, 50, 0.86)); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035); }
+  .fcard.sketch { border-color: rgba(56, 189, 248, 0.24); }
+  .fcard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+  .fname { font-size: 13px; font-weight: 700; color: #f2f8ff; letter-spacing: -0.05px; }
+  .fdesc { margin: 0 0 8px; font-size: 11px; line-height: 1.48; color: #9ab5d6; }
+  .fdesc strong { color: #d9e9fb; font-weight: 650; }
+  .opts { display: flex; flex-wrap: wrap; gap: 4px; }
+  .opt { font-family: var(--mono); font-size: 9px; line-height: 1.2; padding: 3px 6px; border-radius: 5px; background: rgba(7, 17, 30, 0.72); border: 1px solid rgba(125, 180, 255, 0.16); color: #a9d6f5; white-space: nowrap; }
+  .opt.hot { color: #fcd9ae; border-color: rgba(255, 159, 67, 0.22); background: rgba(255, 159, 67, 0.06); }
+  .opt.green { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.2); background: rgba(52, 211, 153, 0.06); }
+  .note { margin-top: 7px; font-size: 10px; line-height: 1.45; color: #829cbd; }
+  .note b { color: #b8d0ed; font-weight: 650; }
+
+  .callout { margin-top: 10px; padding: 11px 13px; border-radius: 12px; background: rgba(56, 189, 248, 0.055); border: 1px solid rgba(56, 189, 248, 0.14); font-size: 11px; line-height: 1.5; color: #a6c1e1; }
+  .callout b { color: #d7ebff; font-weight: 650; }
+  .callout code, .inline-code { font-family: var(--mono); font-size: 10px; color: #a9d6f5; background: rgba(7, 17, 30, 0.6); border: 1px solid rgba(125, 180, 255, 0.13); padding: 1px 4px; border-radius: 4px; }
+
+  .arch { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 9px; margin-top: 9px; }
+  .arch-card { padding: 11px 12px; border-radius: 12px; background: rgba(7, 17, 30, 0.48); border: 1px solid var(--line-soft); }
+  .arch-card h3 { margin: 0 0 5px; font-size: 11.5px; font-weight: 700; color: #e4f0ff; }
+  .arch-card p { margin: 0; font-size: 10.3px; line-height: 1.5; color: #91acca; }
+  .arch-card code { font-family: var(--mono); font-size: 9.5px; color: #a9d6f5; }
+
+  .foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); display: flex; justify-content: space-between; gap: 16px; font-size: 10px; color: #6d88a9; }
+  .foot span { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div>
+      <div class="kick"><i></i>Mitch-yt-dlp × pywebview</div>
+      <h1>Feature shortlist</h1>
+      <p class="lede">Things the Python yt-dlp API already makes easy that the current ttkbootstrap window doesn't surface yet. Ordered by user value versus effort. Everything marked <strong>P1</strong> is sketched into the mockup window.</p>
+    </div>
+    <div class="legend">
+      <span class="pill p1">P1 · in the mockup</span>
+      <span class="pill p2">P2 · next pass</span>
+      <span class="pill p3">P3 · power users</span>
+      <small>Option names below are verified against yt-dlp 2026.11.23.</small>
+    </div>
+  </div>
+
+  <div class="section-title"><h2>Ship first</h2><span>High value, small surface area — worth doing with the pywebview move</span></div>
+  <div class="grid">
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Preview before download</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Show title, channel, duration, thumbnail, playlist count and estimated size before anything touches disk. <strong>Already visible in the mockup.</strong></p>
+      <div class="opts"><span class="opt">extract_info(url, download=False)</span><span class="opt">extract_flat</span><span class="opt">thumbnails</span></div>
+      <div class="note"><b>Watch:</b> keep playlist previews flat so a 500-video list doesn't stall; run extraction off the UI thread like a download session.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Format picker</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Best quality, 1080p, 720p, audio-only with codec choices, plus a custom format escape hatch. Replaces the single MP3 toggle.</p>
+      <div class="opts"><span class="opt">format</span><span class="opt">format_sort</span><span class="opt">FFmpegExtractAudio</span><span class="opt">audioformat</span><span class="opt">audioquality</span></div>
+      <div class="note"><b>Watch:</b> give height caps a fallback chain, and don't fetch video streams when the chosen output is audio only.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Playlist scope &amp; ranges</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Three clear choices instead of one toggle: whole playlist, this video only, or a picked range like <code class="inline-code">1-5, 8, 12</code>.</p>
+      <div class="opts"><span class="opt">noplaylist</span><span class="opt">playlist_items</span></div>
+      <div class="note"><b>Watch:</b> keep the existing bare-playlist URL guard; a playlist-only link still can't honour "this video only".</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Download queue</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Paste several links, give each its own format and extras, then run them one after another. Active job shows file progress plus overall playlist progress.</p>
+      <div class="opts"><span class="opt green">app-level</span><span class="opt">DownloadSession per item</span><span class="opt">threading</span></div>
+      <div class="note"><b>Watch:</b> yt-dlp has no queue object to reuse here; build it around the existing per-session queue and cancel event so Stop remains safe.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Subtitles</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Download manual and/or auto-generated subtitle tracks, choose languages and format, and optionally embed them into the video.</p>
+      <div class="opts"><span class="opt">writesubtitles</span><span class="opt">writeautomaticsub</span><span class="opt">subtitleslangs</span><span class="opt">subtitlesformat</span><span class="opt">embedsubtitles</span></div>
+      <div class="note"><b>Watch:</b> embedding only works for MP4, WebM and MKV; make the language field tolerant of <code class="inline-code">en.*,ja</code> style patterns.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Metadata, thumbnail &amp; chapters</span><span class="pill p1">P1</span></div>
+      <p class="fdesc">Write clean title/artist metadata, embed cover art and chapter markers, and optionally keep the thumbnail or info JSON as sidecar files.</p>
+      <div class="opts"><span class="opt">addmetadata</span><span class="opt">addchapters</span><span class="opt">embedthumbnail</span><span class="opt">writethumbnail</span><span class="opt">writeinfojson</span></div>
+      <div class="note"><b>Watch:</b> embedding thumbnails needs FFmpeg; info JSON can include personal metadata, so leave it off by default and label it clearly.</div>
+    </article>
+  </div>
+
+  <div class="section-title"><h2>High leverage, small caveats</h2><span>Big quality-of-life wins that need a little more care</span></div>
+  <div class="grid">
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">SponsorBlock</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Remove sponsor reads, intros, outros and self-promos, or mark them as chapters instead. Already toggled on in the mockup.</p>
+      <div class="opts"><span class="opt">sponsorblock_remove</span><span class="opt">sponsorblock_mark</span><span class="opt">force_keyframes_at_cuts</span></div>
+      <div class="note"><b>Watch:</b> YouTube only, talks to <code class="inline-code">sponsor.ajay.app</code>, and removing segments requires FFmpeg. Without keyframe forcing, cuts snap to nearby keyframes; enabling it re-encodes at the cut for accuracy, which is slower.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Download archive</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Skip videos already fetched. Ideal with the queue and repeated playlist runs; keep one archive file under the app's settings folder.</p>
+      <div class="opts"><span class="opt">download_archive</span></div>
+      <div class="note"><b>Watch:</b> archive records video IDs after a successful download; surface a "Reset archive" button in Settings so the list is never a mystery.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Cookies from browser</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Unlock private, age-gated and members-only videos by reading the logged-in browser session — never leaving the machine.</p>
+      <div class="opts"><span class="opt hot">cookiesfrombrowser</span><span class="opt">('edge',)</span><span class="opt">('chrome',)</span><span class="opt">('firefox',)</span></div>
+      <div class="note"><b>Watch:</b> cookie loading can fail if the browser is locked or the profile is unusual; show a friendly hint and a privacy note. Python API expects a tuple, not a string.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Speed limit &amp; parallel fragments</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Throttle downloads on metered connections and fetch DASH/HLS fragments in parallel for faster starts and steadier throughput.</p>
+      <div class="opts"><span class="opt">ratelimit</span><span class="opt">concurrent_fragment_downloads</span></div>
+      <div class="note"><b>Watch:</b> the Python API expects <code class="inline-code">ratelimit</code> in bytes/sec, so parse friendly input like <code class="inline-code">5M</code> before passing it. Parallel fragments help fragmented DASH/HLS streams, not ordinary single-file downloads.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Clip range / sections</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Download only a time span, such as <code class="inline-code">00:30–12:00</code>, without pulling the whole video first.</p>
+      <div class="opts"><span class="opt hot">download_ranges</span><span class="opt">force_keyframes_at_cuts</span></div>
+      <div class="note"><b>Watch:</b> in the Python API <code class="inline-code">download_ranges</code> is a callback returning <code class="inline-code">{'start_time', 'end_time'}</code> dicts, not the CLI's regex string — parse the UI field into seconds.</div>
+    </article>
+
+    <article class="fcard sketch">
+      <div class="fcard-head"><span class="fname">Filename templates</span><span class="pill p2">P2</span></div>
+      <p class="fdesc">Let users pick a naming scheme such as <code class="inline-code">%(title)s [%(id)s].%(ext)s</code>, with safe Windows filename handling.</p>
+      <div class="opts"><span class="opt">outtmpl</span><span class="opt">windowsfilenames</span><span class="opt">restrictfilenames</span></div>
+      <div class="note"><b>Watch:</b> today's <code class="inline-code">outtmpl</code> is hardcoded in <code class="inline-code">_build_options()</code>; validate against empty paths and keep a "Reset to default" link.</div>
+    </article>
+  </div>
+
+  <div class="section-title"><h2>Worth adding later</h2><span>Useful for specific workflows — put these in Settings or a later pass, not the main window</span></div>
+  <div class="grid three">
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Container remux / recode</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">Remux into MP4 for compatibility (fast) or recode (slow) when a player refuses the source container.</p>
+      <div class="opts"><span class="opt">remuxvideo</span><span class="opt">recodevideo</span></div>
+    </article>
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Split by chapters</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">Turn chapter markers into separate files; useful for long lectures and podcasts.</p>
+      <div class="opts"><span class="opt">split_chapters</span><span class="opt">force_keyframes_at_cuts</span></div>
+    </article>
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Playlist ordering &amp; limits</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">Reverse or shuffle a playlist, cap how many entries to grab, or check only the newest uploads.</p>
+      <div class="opts"><span class="opt">playlist_reverse</span><span class="opt">playlist_random</span><span class="opt">max_downloads</span></div>
+    </article>
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Live stream options</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">Start from the beginning of a live stream, or wait for a scheduled premiere to begin. Niche, but very appreciated when needed.</p>
+      <div class="opts"><span class="opt">live_from_start</span><span class="opt">wait_for_video</span></div>
+    </article>
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Network &amp; retry controls</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">Proxy, retry counts and polite request spacing — best placed in a dedicated Network section of Settings.</p>
+      <div class="opts"><span class="opt">proxy</span><span class="opt">retries</span><span class="opt">fragment_retries</span><span class="opt">sleep_interval_requests</span></div>
+    </article>
+    <article class="fcard">
+      <div class="fcard-head"><span class="fname">Deliberately left out</span><span class="pill p3">P3</span></div>
+      <p class="fdesc">A raw "extra yt-dlp arguments" box, external downloaders (<code class="inline-code">aria2c</code>), and self-updating yt-dlp inside the EXE. High support and security cost; releases already refresh the bundled engine.</p>
+      <div class="opts"><span class="opt hot">not planned yet</span></div>
+    </article>
+  </div>
+
+  <div class="section-title"><h2>What the pywebview swap actually changes</h2><span>The engine layer is already UI-agnostic</span></div>
+  <div class="arch">
+    <div class="arch-card">
+      <h3>Keep unchanged</h3>
+      <p><code>downloader.py</code> stays the yt-dlp Python API wrapper; new features become option fields in <code>_build_options()</code>. <code>settings.py</code> just gains new keys with defaults. Tests for both stay valid.</p>
+    </div>
+    <div class="arch-card">
+      <h3>Replace</h3>
+      <p><code>app.py</code>'s Tk layer becomes <code>web/index.html</code> + CSS/JS plus a small <code>webview_app.py</code> that exposes <code>js_api</code> methods: preview, start, cancel, pick folder, settings.</p>
+    </div>
+    <div class="arch-card">
+      <h3>Bridge the progress</h3>
+      <p>JS calls <code>window.pywebview.api.start_download(...)</code> and gets promises. Python pushes throttled progress events into the page with <code>window.evaluate_js()</code>; no Tk polling loop.</p>
+    </div>
+  </div>
+
+  <div class="callout"><b>Packaging note:</b> pywebview on Windows uses the Edge WebView2 runtime (ships with Windows 11 and current Windows 10 installs, with a bootstrapper available otherwise). The EXE still carries Python, yt-dlp and FFmpeg; add the web assets via <code>datas</code> in <code>build.spec</code>. pywebview's <code>js_api</code> returns basic JSON-serializable values, so queue/progress payloads should stay plain dicts and lists.</div>
+
+  <div class="foot">
+    <span>Mitch-yt-dlp · pywebview concept · option names checked against yt-dlp 2026.11.23</span>
+    <span>See the interactive window mockup in index.html</span>
+  </div>
+</div>
+</body>
+</html>

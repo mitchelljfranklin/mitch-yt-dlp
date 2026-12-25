@@ -1,0 +1,1560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Mitch-yt-dlp — pywebview concept</title>
+<style>
+  :root {
+    --bg: #060d17;
+    --app-1: #0f1d31;
+    --app-2: #0b1626;
+    --app-3: #091321;
+    --panel: rgba(20, 38, 62, 0.82);
+    --panel-2: rgba(12, 25, 43, 0.72);
+    --input: #091625;
+    --line: rgba(148, 180, 224, 0.14);
+    --line-soft: rgba(148, 180, 224, 0.09);
+    --text: #eef5ff;
+    --muted: #94aecf;
+    --dim: #6d88a9;
+    --accent: #38bdf8;
+    --accent-soft: #7dd3fc;
+    --accent-ink: #04121f;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --radius: 14px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 520px at 15% -10%, rgba(14, 165, 233, 0.16), transparent 62%),
+      radial-gradient(760px 480px at 92% 8%, rgba(255, 159, 67, 0.08), transparent 60%),
+      radial-gradient(900px 620px at 50% 110%, rgba(2, 132, 199, 0.12), transparent 65%),
+      #060d17;
+  }
+
+  svg.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .icon { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: middle; }
+
+  .stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .app {
+    width: 1232px;
+    min-height: calc(100vh - 40px);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    border: 1px solid rgba(125, 180, 255, 0.17);
+    background: linear-gradient(180deg, var(--app-1) 0%, var(--app-2) 52%, var(--app-3) 100%);
+    box-shadow:
+      0 36px 90px rgba(0, 0, 0, 0.55),
+      0 8px 28px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .app::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    background:
+      radial-gradient(640px 280px at 92% 0%, rgba(56, 189, 248, 0.13), transparent 70%),
+      radial-gradient(520px 300px at 0% 100%, rgba(255, 159, 67, 0.055), transparent 70%);
+  }
+
+  .app > * { position: relative; z-index: 1; }
+
+  /* ---------- Top bar ---------- */
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px 13px;
+    border-bottom: 1px solid var(--line-soft);
+    background: rgba(7, 15, 27, 0.38);
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+  .logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid rgba(125, 211, 252, 0.3);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(56, 189, 248, 0.06);
+    flex: none;
+  }
+
+  .brand-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 750;
+    letter-spacing: -0.15px;
+    color: #f5faff;
+    line-height: 1.15;
+  }
+
+  .pill-concept {
+    font-size: 9px;
+    line-height: 1;
+    font-weight: 750;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-soft);
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    padding: 4px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .brand-sub { margin-top: 3px; font-size: 11px; color: var(--dim); letter-spacing: 0.1px; }
+
+  .top-actions { display: flex; align-items: center; gap: 9px; flex: none; }
+
+  .engine-badge {
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: rgba(7, 17, 30, 0.62);
+    border: 1px solid var(--line);
+    color: #d3e3f8;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 9px rgba(52, 211, 153, 0.8);
+    flex: none;
+  }
+
+  .badge-sep { width: 1px; height: 13px; background: var(--line); }
+  .engine-ok { color: #6ee7b7; font-weight: 650; }
+
+  .icon-button {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #9fb8d8;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .icon-button:hover { background: rgba(148, 180, 224, 0.09); color: #e5f1ff; }
+  .icon-button.bordered {
+    width: 34px;
+    height: 34px;
+    border-color: var(--line);
+    background: rgba(148, 180, 224, 0.06);
+    border-radius: 9px;
+    color: #b9cfe9;
+  }
+
+  /* ---------- Workspace ---------- */
+
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 364px;
+    gap: 14px;
+    padding: 14px 20px 13px;
+    align-items: start;
+  }
+
+  .col-main, .col-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  .card {
+    background: linear-gradient(180deg, rgba(24, 44, 71, 0.84), rgba(15, 31, 52, 0.86));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 13px 15px 14px;
+    box-shadow:
+      0 12px 26px rgba(0, 0, 0, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    min-height: 18px;
+  }
+
+  .label-row { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+
+  .eyebrow {
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: 0.095em;
+    text-transform: uppercase;
+    color: #a9c1e0;
+    white-space: nowrap;
+  }
+  .eyebrow.small { font-size: 9.5px; color: #7f9aba; }
+
+  .helper { font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+  .helper strong { color: #c7dbf5; font-weight: 650; }
+
+  .tag-new {
+    font-size: 9px;
+    font-weight: 750;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #fcd9ae;
+    background: rgba(255, 159, 67, 0.1);
+    border: 1px solid rgba(255, 159, 67, 0.24);
+    border-radius: 999px;
+    padding: 3px 6px;
+    line-height: 1;
+  }
+
+  /* ---------- Buttons ---------- */
+
+  .btn {
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1;
+    color: #e8f2ff;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn .icon { width: 14px; height: 14px; }
+
+  .btn-ghost {
+    background: rgba(148, 180, 224, 0.065);
+    border-color: var(--line);
+    color: #d6e5f8;
+  }
+  .btn-ghost:hover { background: rgba(148, 180, 224, 0.11); }
+
+  .btn-soft {
+    background: rgba(56, 189, 248, 0.095);
+    border-color: rgba(56, 189, 248, 0.25);
+    color: var(--accent-soft);
+  }
+  .btn-soft:hover { background: rgba(56, 189, 248, 0.16); }
+
+  .btn-primary {
+    height: 40px;
+    padding: 0 13px 0 15px;
+    background: linear-gradient(180deg, #5fd0ff 0%, #2bb3f5 55%, #159be3 100%);
+    border-color: rgba(165, 227, 255, 0.55);
+    color: #03111d;
+    font-weight: 750;
+    font-size: 12.5px;
+    box-shadow: 0 9px 22px rgba(14, 165, 233, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-primary .icon { width: 15px; height: 15px; }
+
+  .kbd {
+    margin-left: 3px;
+    padding: 3px 5px;
+    border-radius: 5px;
+    background: rgba(3, 17, 29, 0.14);
+    border: 1px solid rgba(3, 17, 29, 0.2);
+    color: rgba(3, 17, 29, 0.72);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .btn-danger-soft {
+    height: 40px;
+    background: rgba(248, 113, 113, 0.075);
+    border-color: rgba(248, 113, 113, 0.2);
+    color: #fca5a5;
+  }
+  .btn-danger-soft:hover { background: rgba(248, 113, 113, 0.13); }
+  .btn-danger-soft .icon { width: 11px; height: 11px; }
+
+  .btn.small { height: 34px; padding: 0 11px; font-size: 11px; border-radius: 9px; }
+
+  /* ---------- URL card ---------- */
+
+  .url-row { display: flex; gap: 7px; margin-bottom: 9px; }
+
+  .input-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 11px;
+    background: var(--input);
+    border: 1px solid rgba(125, 180, 255, 0.2);
+    border-radius: 11px;
+    box-shadow: inset 0 1px 5px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(56, 189, 248, 0.07);
+  }
+  .input-wrap .icon { color: var(--accent-soft); width: 15px; height: 15px; }
+  .input-wrap input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #e9f3ff;
+    font-family: inherit;
+    font-size: 12.5px;
+    letter-spacing: 0.05px;
+  }
+
+  .preview {
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr);
+    align-items: center;
+    gap: 13px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+    background: rgba(7, 18, 32, 0.54);
+    border: 1px solid rgba(148, 180, 224, 0.1);
+  }
+
+  .thumb {
+    width: 152px;
+    height: 86px;
+    border-radius: 9px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(125, 180, 255, 0.22);
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
+    background: #0b2845;
+  }
+  .thumb svg.art { width: 100%; height: 100%; display: block; }
+
+  .dur {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(3, 10, 18, 0.86);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .preview-info { min-width: 0; }
+
+  .chips { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; flex-wrap: wrap; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(148, 180, 224, 0.085);
+    border: 1px solid rgba(148, 180, 224, 0.13);
+    color: #b9cfe9;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .chip i { width: 5px; height: 5px; border-radius: 50%; background: #8fa9c9; display: inline-block; }
+  .chip-red { color: #fecaca; background: rgba(248, 113, 113, 0.1); border-color: rgba(248, 113, 113, 0.22); }
+  .chip-red i { background: #f87171; }
+  .chip-new { color: var(--accent-soft); background: rgba(56, 189, 248, 0.095); border-color: rgba(56, 189, 248, 0.24); }
+
+  .preview-title {
+    font-size: 14.5px;
+    font-weight: 690;
+    line-height: 1.28;
+    letter-spacing: -0.1px;
+    color: #f4f9ff;
+    margin-bottom: 3px;
+  }
+  .preview-meta { font-size: 11px; color: #8ca6c7; margin-bottom: 5px; }
+  .preview-est {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 10.5px;
+    color: #a9c2e0;
+  }
+  .preview-est .icon { width: 12px; height: 12px; color: var(--accent-soft); }
+  .preview-est strong { color: #e9f4ff; font-weight: 700; }
+  .preview-est .dot { color: #5f7a9a; }
+
+  .scope-row { display: flex; align-items: center; gap: 9px; }
+
+  .field-label {
+    font-size: 10.5px;
+    font-weight: 650;
+    color: #8fa9c9;
+    white-space: nowrap;
+  }
+
+  .segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: #081523;
+    border: 1px solid rgba(125, 180, 255, 0.14);
+    flex: none;
+  }
+  .seg {
+    border: 0;
+    background: transparent;
+    color: #8da7c7;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 650;
+    padding: 5px 9px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    cursor: pointer;
+    line-height: 1.1;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .seg:hover { color: #cfe4fb; }
+  .seg.active {
+    background: rgba(56, 189, 248, 0.15);
+    color: #e2f4ff;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36);
+  }
+  .seg .count {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    color: #9fdcff;
+  }
+
+  .items-field { flex: 1; min-width: 80px; }
+  .items-field input {
+    width: 100%;
+    height: 33px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(125, 180, 255, 0.14);
+    background: #081523;
+    color: #e6f2ff;
+    font-family: inherit;
+    font-size: 11px;
+    outline: 0;
+  }
+  .items-field input:disabled { opacity: 0.48; cursor: not-allowed; }
+  .items-field input:not(:disabled) { border-color: rgba(56, 189, 248, 0.42); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.08); }
+
+  /* ---------- Format card ---------- */
+
+  .custom-format {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent-soft);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .custom-format .icon { width: 12px; height: 12px; }
+
+  .format-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+  .format-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 82px;
+    padding: 9px 10px 9px;
+    text-align: left;
+    font-family: inherit;
+    color: #e6f1ff;
+    background: rgba(8, 20, 36, 0.6);
+    border: 1px solid rgba(148, 180, 224, 0.13);
+    border-radius: 11px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+  .format-tile:hover { border-color: rgba(125, 180, 255, 0.3); }
+  .format-tile:active { transform: translateY(1px); }
+  .format-tile.active {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.17), rgba(56, 189, 248, 0.055));
+    border-color: rgba(56, 189, 248, 0.62);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .tile-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .tile-icon {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.1);
+    color: var(--accent-soft);
+    border: 1px solid rgba(56, 189, 248, 0.12);
+  }
+  .tile-icon .icon { width: 14px; height: 14px; }
+  .format-tile.active .tile-icon {
+    background: linear-gradient(180deg, #5fd0ff, #249fe8);
+    color: #04121f;
+    border-color: rgba(165, 227, 255, 0.5);
+  }
+  .tile-check {
+    width: 17px;
+    height: 17px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #04121f;
+    opacity: 0;
+    transform: scale(0.7);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .tile-check .icon { width: 11px; height: 11px; stroke-width: 3; }
+  .format-tile.active .tile-check { opacity: 1; transform: scale(1); }
+
+  .tile-title { font-size: 12px; font-weight: 700; color: #edf6ff; letter-spacing: -0.05px; }
+  .tile-sub { font-size: 10px; line-height: 1.3; color: #7f9aba; }
+
+  .audio-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px dashed rgba(148, 180, 224, 0.14);
+  }
+  .audio-row .field-label { margin-right: 2px; }
+  .codec-chip {
+    height: 25px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 180, 224, 0.14);
+    background: rgba(8, 20, 36, 0.6);
+    color: #9fb8d8;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .codec-chip.active {
+    color: #dff4ff;
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.42);
+  }
+
+  /* ---------- Extras ---------- */
+
+  .subs-block { margin-bottom: 8px; }
+
+  .option-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 9px 8px 10px;
+    border-radius: 11px;
+    background: rgba(7, 18, 32, 0.5);
+    border: 1px solid rgba(148, 180, 224, 0.105);
+  }
+
+  .option-icon {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.12);
+    color: var(--accent-soft);
+  }
+  .option-icon .icon { width: 15px; height: 15px; }
+
+  .option-row.orange .option-icon {
+    color: #fdba74;
+    background: rgba(255, 159, 67, 0.1);
+    border-color: rgba(255, 159, 67, 0.16);
+  }
+  .option-row.green .option-icon {
+    color: #6ee7b7;
+    background: rgba(52, 211, 153, 0.09);
+    border-color: rgba(52, 211, 153, 0.15);
+  }
+  .option-row.violet .option-icon {
+    color: #c4b5fd;
+    background: rgba(167, 139, 250, 0.1);
+    border-color: rgba(167, 139, 250, 0.16);
+  }
+
+  .option-text { flex: 1; min-width: 0; }
+  .option-title { font-size: 12px; font-weight: 680; color: #eaf3ff; line-height: 1.2; white-space: nowrap; }
+  .option-sub { margin-top: 2px; font-size: 10px; color: #7f9aba; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .sub-controls { display: flex; align-items: center; gap: 8px; flex: none; margin-right: 1px; }
+
+  .mini-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: #a9c2e0;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .mini-check input { width: 12px; height: 12px; margin: 0; accent-color: #38bdf8; }
+
+  .format-pill {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(148, 180, 224, 0.09);
+    border: 1px solid rgba(148, 180, 224, 0.14);
+    color: #a9c2e0;
+  }
+
+  .switch {
+    position: relative;
+    width: 34px;
+    height: 20px;
+    flex: none;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 180, 224, 0.22);
+    background: rgba(148, 180, 224, 0.16);
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #c6d7eb;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+  .switch.on {
+    background: linear-gradient(180deg, #5fd0ff, #1ea7ee);
+    border-color: rgba(125, 211, 252, 0.8);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  .switch.on::after { transform: translateX(14px); background: #05131f; }
+
+  .options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+  .option-row.compact { padding: 7px 8px 7px 9px; gap: 8px; }
+  .option-row.compact .option-icon { width: 25px; height: 25px; border-radius: 7px; }
+  .option-row.compact .option-icon .icon { width: 14px; height: 14px; }
+  .option-row.compact .option-title { font-size: 11.5px; }
+  .option-row.compact .option-sub { font-size: 9.7px; }
+
+  /* ---------- Queue ---------- */
+
+  .queue-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: #8fa9c9;
+    white-space: nowrap;
+  }
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+  }
+
+  .active-job {
+    padding: 9px 11px 10px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    background: linear-gradient(155deg, rgba(56, 189, 248, 0.13), rgba(9, 22, 39, 0.72) 70%);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .job-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .job-index {
+    font-size: 9px;
+    font-weight: 750;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--accent-soft);
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    border-radius: 6px;
+    padding: 3px 6px;
+    line-height: 1;
+  }
+  .state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.11);
+    color: #c5ebff;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 1;
+  }
+  .spinner {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(125, 211, 252, 0.28);
+    border-top-color: #7dd3fc;
+    animation: spin 1.1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .job-title {
+    font-size: 12.8px;
+    font-weight: 690;
+    line-height: 1.3;
+    color: #f2f8ff;
+    margin-bottom: 6px;
+    letter-spacing: -0.05px;
+  }
+
+  .job-file { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: #94aecf; margin-bottom: 4px; }
+  .job-file .pct { color: #e9f6ff; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+  .bar {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(3, 10, 18, 0.72);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+  .bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0e9fe0 0%, #38bdf8 55%, #7dd3fc 100%);
+    background-size: 26px 26px;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  }
+
+  .job-stats { display: flex; align-items: center; gap: 10px; font-size: 10px; color: #a9c2e0; font-variant-numeric: tabular-nums; }
+  .job-stats span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .job-stats .icon { width: 11px; height: 11px; color: var(--accent-soft); }
+  .job-stats .align-right { margin-left: auto; color: #8fa9c9; }
+
+  .playlist-progress { margin-top: 8px; padding-top: 7px; border-top: 1px dashed rgba(148, 180, 224, 0.16); }
+  .pl-head { display: flex; justify-content: space-between; font-size: 10px; color: #8fa9c9; margin-bottom: 5px; }
+  .mini-bar { height: 5px; border-radius: 999px; background: rgba(3, 10, 18, 0.72); overflow: hidden; }
+  .mini-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b981, #6ee7b7);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.35);
+  }
+
+  .queue-list { display: flex; flex-direction: column; gap: 6px; }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 9px;
+    background: rgba(7, 18, 32, 0.42);
+    border: 1px solid rgba(148, 180, 224, 0.08);
+  }
+
+  .q-num, .q-check {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 750;
+  }
+  .q-num { background: rgba(148, 180, 224, 0.09); color: #8fa9c9; }
+  .q-check { background: rgba(52, 211, 153, 0.13); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.16); }
+  .q-check .icon { width: 12px; height: 12px; stroke-width: 2.6; }
+
+  .q-text { flex: 1; min-width: 0; }
+  .q-title { font-size: 11.5px; font-weight: 650; color: #dce9fa; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-sub { margin-top: 2px; font-size: 9.5px; color: #7089a8; line-height: 1.2; }
+
+  .q-remove {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #637c9a;
+    cursor: pointer;
+    border-radius: 5px;
+  }
+  .q-remove:hover { background: rgba(248, 113, 113, 0.12); color: #fca5a5; }
+  .q-remove .icon { width: 12px; height: 12px; }
+  .q-size { font-size: 9.5px; color: #7f9aba; font-variant-numeric: tabular-nums; flex: none; }
+
+  .queue-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding: 0 2px;
+    font-size: 9.5px;
+    color: #5f7896;
+  }
+  .link-btn {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--accent-soft);
+    font-family: inherit;
+    font-size: 9.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ---------- Advanced ---------- */
+
+  .collapse {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #8fa9c9;
+    cursor: pointer;
+  }
+  .collapse .icon { width: 14px; height: 14px; }
+
+  .adv-grid { display: flex; flex-direction: column; gap: 6px; }
+  .adv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+  .adv-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .adv-label { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; color: #8fa9c9; }
+  .adv-label .opt { font-size: 9px; font-weight: 500; color: #6380a1; }
+
+  .adv-control {
+    height: 31px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border-radius: 8px;
+    background: var(--input);
+    border: 1px solid rgba(125, 180, 255, 0.14);
+    color: #a9c2e0;
+    font-size: 11px;
+  }
+  .adv-control .icon { width: 13px; height: 13px; color: #7f9aba; flex: none; }
+  .adv-control input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #e7f1ff;
+    font-family: inherit;
+    font-size: 11px;
+    padding: 0;
+  }
+  .adv-control input::placeholder { color: #5f7896; }
+  .adv-control.mono input { font-family: var(--mono); font-size: 9.7px; letter-spacing: -0.25px; color: #cfe0f5; }
+  .adv-control.select { padding: 0 8px 0 9px; gap: 5px; }
+  .adv-control.select select {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #e7f1ff;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .adv-control.select option { background: #0f2034; color: #e7f1ff; }
+  .adv-control.select .chev { width: 12px; height: 12px; color: #7f9aba; }
+
+  .adv-control.stepper { padding: 0 4px; gap: 0; }
+  .adv-control.stepper button {
+    width: 22px;
+    height: 21px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 180, 224, 0.14);
+    background: rgba(148, 180, 224, 0.07);
+    color: #b9cfe9;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .adv-control.stepper span { flex: 1; text-align: center; font-size: 11.5px; font-weight: 700; color: #e7f1ff; font-variant-numeric: tabular-nums; }
+
+  .adv-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.055);
+    border: 1px solid rgba(56, 189, 248, 0.11);
+    font-size: 9.5px;
+    line-height: 1.4;
+    color: #8fa9c9;
+  }
+  .adv-note .icon { width: 13px; height: 13px; color: var(--accent-soft); }
+
+  /* ---------- Footer ---------- */
+
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 20px 12px;
+    border-top: 1px solid var(--line-soft);
+    background: rgba(6, 14, 25, 0.58);
+    margin-top: auto;
+  }
+
+  .folder-group { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
+  .folder-row { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; max-width: 380px; }
+
+  .folder-field {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    border-radius: 9px;
+    background: var(--input);
+    border: 1px solid rgba(125, 180, 255, 0.14);
+    font-size: 11px;
+    color: #d3e3f8;
+  }
+  .folder-field .icon { width: 14px; height: 14px; color: var(--accent-soft); flex: none; }
+  .folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .footer-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+  .run-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    font-size: 10px;
+    color: #89a3c4;
+    white-space: nowrap;
+  }
+
+  /* ---------- Toast ---------- */
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translate(-50%, 16px);
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: #e8f6ff;
+    color: #05131f;
+    font-size: 12px;
+    font-weight: 650;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 10;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2-2a5 5 0 0 0-7.07-7.07l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.07 0l-2 2a5 5 0 0 0 7.07 7.07l1.1-1.1"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8L5.3 9.7l4.8-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88"/><path d="M14.47 14.48L20 20"/><path d="M8.12 8.12L12 12"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13L13 20a2 2 0 0 1-2.8 0L3 12.8V3h9.8L20 10.2a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
+  <symbol id="i-subtitles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h4"/><path d="M14 14h3"/><path d="M7 10h6"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l7 7-7 7V5z"/><path d="M13 5l7 7-7 7V5z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v3H3z"/><path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"/><path d="M10 14h4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="logo" src="logo.png" alt="Mitch-yt-dlp">
+        <div>
+          <div class="brand-title">Mitch-yt-dlp <span class="pill-concept">pywebview concept</span></div>
+          <div class="brand-sub">Friendly downloads, powered by the yt-dlp Python API</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="engine-badge">
+          <span class="status-dot"></span>
+          <span>yt-dlp 2026.11.23</span>
+          <span class="badge-sep"></span>
+          <span class="engine-ok">Bundled</span>
+        </div>
+        <button class="icon-button" aria-label="Settings" title="Settings">
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <main class="col-main">
+        <!-- Link + preview -->
+        <section class="card url-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Link or playlist</span>
+              <span class="helper">YouTube, Vimeo, X &amp; <strong>1,800+</strong> sites</span>
+            </div>
+          </div>
+
+          <div class="url-row">
+            <div class="input-wrap">
+              <svg class="icon"><use href="#i-link"/></svg>
+              <input id="urlInput" value="https://www.youtube.com/watch?v=aqz-KE-bpKQ&amp;list=PLcpu-deep-dive" aria-label="Video URL">
+            </div>
+            <button class="btn btn-ghost" id="pasteBtn">
+              <svg class="icon"><use href="#i-clipboard"/></svg>Paste
+            </button>
+            <button class="btn btn-soft" id="previewBtn">
+              <svg class="icon"><use href="#i-sparkles"/></svg>Preview
+            </button>
+          </div>
+
+          <div class="preview">
+            <div class="thumb">
+              <svg class="art" viewBox="0 0 152 86" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <defs>
+                  <linearGradient id="thumb-bg" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#123f6b"/>
+                    <stop offset="0.55" stop-color="#0c2c4d"/>
+                    <stop offset="1" stop-color="#071a2e"/>
+                  </linearGradient>
+                  <linearGradient id="thumb-chip" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#1d5a8c"/>
+                    <stop offset="1" stop-color="#0f3558"/>
+                  </linearGradient>
+                  <radialGradient id="thumb-glow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#38bdf8" stop-opacity="0.45"/>
+                    <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="152" height="86" fill="url(#thumb-bg)"/>
+                <g stroke="#5ac8fa" stroke-opacity="0.16" stroke-width="0.6">
+                  <path d="M0 14h152M0 28h152M0 42h152M0 56h152M0 70h152"/>
+                  <path d="M14 0v86M28 0v86M42 0v86M56 0v86M70 0v86M84 0v86M98 0v86M112 0v86M126 0v86M140 0v86"/>
+                </g>
+                <circle cx="76" cy="43" r="40" fill="url(#thumb-glow)"/>
+                <g stroke="#39c6ff" stroke-opacity="0.65" stroke-width="1" fill="none" stroke-linecap="round">
+                  <path d="M68 43H22l-8 8h-8"/>
+                  <path d="M84 43h26l8-8h12"/>
+                  <path d="M76 51v14l-8 8v7"/>
+                  <path d="M76 35V21l8-8V5"/>
+                  <path d="M64 37H46l-6-6h-9"/>
+                  <path d="M88 49h16l7 7h10"/>
+                </g>
+                <g fill="#7dd3fc">
+                  <circle cx="6" cy="51" r="1.5"/><circle cx="130" cy="35" r="1.5"/>
+                  <circle cx="68" cy="80" r="1.5"/><circle cx="84" cy="5" r="1.5"/>
+                  <circle cx="31" cy="31" r="1.5"/><circle cx="121" cy="56" r="1.5"/>
+                </g>
+                <rect x="56" y="27" width="40" height="32" rx="5" fill="url(#thumb-chip)" stroke="#65d3ff" stroke-width="1.2"/>
+                <g stroke="#8bdcff" stroke-width="1.4" stroke-linecap="round">
+                  <path d="M62 22v5M70 22v5M78 22v5M86 21v6"/>
+                  <path d="M62 59v5M70 59v5M78 59v5M86 59v5"/>
+                  <path d="M51 33h5M51 41h5M51 49h5"/>
+                  <path d="M96 33h5M96 41h5M96 49h5"/>
+                </g>
+                <rect x="65" y="36" width="22" height="14" rx="2.5" fill="#071a2e" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="0.9"/>
+                <text x="76" y="46" text-anchor="middle" font-family="Consolas, monospace" font-size="7.5" font-weight="700" fill="#9fe3ff" letter-spacing="1">CPU</text>
+                <g fill="#ffb454">
+                  <circle cx="59" cy="15" r="1.7"/><circle cx="93" cy="70" r="1.7"/>
+                </g>
+                <path d="M112 70l12-5.5v11L112 70z" fill="#f59e0b" opacity="0.9"/>
+                <rect x="118" y="64.5" width="2.4" height="11" rx="1" fill="#fbbf24" opacity="0.9"/>
+              </svg>
+              <span class="dur">18:42</span>
+            </div>
+            <div class="preview-info">
+              <div class="chips">
+                <span class="chip chip-red"><i></i>YouTube</span>
+                <span class="chip">Video + playlist</span>
+                <span class="chip chip-new">Live preview</span>
+              </div>
+              <div class="preview-title">How CPUs Actually Work — From Transistors to Branch Prediction</div>
+              <div class="preview-meta">Branch Education · 1.2M views · 3 weeks ago</div>
+              <div class="preview-est">
+                <svg class="icon"><use href="#i-download"/></svg>
+                <span>Best quality · 1080p · <strong>~412 MB</strong></span>
+                <span class="dot">·</span>
+                <span>12-video playlist detected</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="scope-row">
+            <span class="field-label">Playlist scope</span>
+            <div class="segmented" id="scopeSeg" role="group" aria-label="Playlist scope">
+              <button class="seg active" data-scope="all">Whole playlist <span class="count">12</span></button>
+              <button class="seg" data-scope="single">This video only</button>
+              <button class="seg" data-scope="items">Pick items</button>
+            </div>
+            <div class="items-field">
+              <input id="itemsInput" placeholder="e.g. 1-5, 8, 12" disabled aria-label="Playlist items to download">
+            </div>
+          </div>
+        </section>
+
+        <!-- Format picker -->
+        <section class="card format-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Download as</span>
+              <span class="helper">Best quality merges the best video + audio</span>
+            </div>
+            <span class="custom-format"><svg class="icon"><use href="#i-sliders"/></svg>Custom format</span>
+          </div>
+
+          <div class="format-grid" id="formatGrid" role="group" aria-label="Download format">
+            <button class="format-tile active" data-format="best" data-label="Best quality · 1080p">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">Best quality</span>
+              <span class="tile-sub">Video + audio · up to 4K</span>
+            </button>
+            <button class="format-tile" data-format="1080" data-label="1080p · MP4">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-download"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">1080p</span>
+              <span class="tile-sub">MP4 · H.264 preferred</span>
+            </button>
+            <button class="format-tile" data-format="720" data-label="720p · smaller file">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-download"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">720p</span>
+              <span class="tile-sub">Smaller file · faster grab</span>
+            </button>
+            <button class="format-tile" data-format="audio" data-label="Audio only">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-play"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">Audio only</span>
+              <span class="tile-sub">MP3 · 192 kbps (FFmpeg)</span>
+            </button>
+          </div>
+
+          <div class="audio-row" id="audioRow" hidden>
+            <span class="field-label">Audio output</span>
+            <button class="codec-chip active" data-codec="MP3 192 kbps">MP3 · 192 kbps</button>
+            <button class="codec-chip" data-codec="M4A 256 kbps">M4A · 256 kbps</button>
+            <button class="codec-chip" data-codec="Opus 160 kbps">Opus · 160 kbps</button>
+            <button class="codec-chip" data-codec="Original audio">Original audio (no re-encode)</button>
+          </div>
+        </section>
+
+        <!-- Extras -->
+        <section class="card extras-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Finishing touches</span>
+              <span class="helper">Post-processing handled by bundled FFmpeg</span>
+            </div>
+          </div>
+
+          <div class="subs-block">
+            <div class="option-row" id="subsRow">
+              <span class="option-icon"><svg class="icon"><use href="#i-subtitles"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Subtitles</div>
+                <div class="option-sub">English (manual + auto-generated)</div>
+              </div>
+              <div class="sub-controls" id="subControls">
+                <label class="mini-check"><input type="checkbox" checked><span>Auto-generated</span></label>
+                <label class="mini-check"><input type="checkbox" checked><span>Embed in video</span></label>
+                <span class="format-pill">SRT</span>
+              </div>
+              <button class="switch on" role="switch" aria-checked="true" aria-label="Subtitles"></button>
+            </div>
+          </div>
+
+          <div class="options-grid">
+            <div class="option-row compact">
+              <span class="option-icon"><svg class="icon"><use href="#i-image"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Embed thumbnail</div>
+                <div class="option-sub">Cover art inside the video file</div>
+              </div>
+              <button class="switch on" role="switch" aria-checked="true" aria-label="Embed thumbnail"></button>
+            </div>
+
+            <div class="option-row compact violet">
+              <span class="option-icon"><svg class="icon"><use href="#i-tag"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Metadata &amp; chapters</div>
+                <div class="option-sub">Title, artist, chapter markers</div>
+              </div>
+              <button class="switch on" role="switch" aria-checked="true" aria-label="Embed metadata and chapters"></button>
+            </div>
+
+            <div class="option-row compact orange">
+              <span class="option-icon"><svg class="icon"><use href="#i-skip"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">SponsorBlock</div>
+                <div class="option-sub">Removes sponsor, intro &amp; self-promo</div>
+              </div>
+              <button class="switch on" role="switch" aria-checked="true" aria-label="SponsorBlock"></button>
+            </div>
+
+            <div class="option-row compact green">
+              <span class="option-icon"><svg class="icon"><use href="#i-archive"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Skip already downloaded</div>
+                <div class="option-sub">Archive remembers video IDs</div>
+              </div>
+              <button class="switch on" role="switch" aria-checked="true" aria-label="Skip already downloaded videos"></button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="col-side">
+        <!-- Queue -->
+        <section class="card queue-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Download queue</span>
+            </div>
+            <span class="queue-summary"><span class="live-dot"></span>1 active · 2 waiting</span>
+          </div>
+
+          <div class="active-job">
+            <div class="job-top">
+              <span class="job-index">3 of 12</span>
+              <span class="state-pill"><span class="spinner"></span>Downloading</span>
+            </div>
+            <div class="job-title">How CPUs Actually Work — From Transistors to Branch Prediction</div>
+            <div class="job-file">
+              <span>1080p video + audio · MP4</span>
+              <span class="pct">67%</span>
+            </div>
+            <div class="bar"><span style="width: 67%"></span></div>
+            <div class="job-stats">
+              <span><svg class="icon"><use href="#i-bolt"/></svg>8.4 MB/s</span>
+              <span><svg class="icon"><use href="#i-clock"/></svg>ETA 01:12</span>
+              <span class="align-right">274 / 412 MB</span>
+            </div>
+            <div class="playlist-progress">
+              <div class="pl-head">
+                <span>Playlist progress</span>
+                <span>2 of 12 complete</span>
+              </div>
+              <div class="mini-bar"><span style="width: 22%"></span></div>
+            </div>
+          </div>
+
+          <div class="queue-list">
+            <div class="queue-item">
+              <span class="q-num">4</span>
+              <div class="q-text">
+                <div class="q-title">Why Do GPUs Need So Much Memory?</div>
+                <div class="q-sub">Video · 1080p · ~18 min</div>
+              </div>
+              <button class="q-remove" aria-label="Remove from queue"><svg class="icon"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="queue-item">
+              <span class="q-num">5</span>
+              <div class="q-text">
+                <div class="q-title">Branch Prediction, Explained</div>
+                <div class="q-sub">Audio · MP3 192 kbps</div>
+              </div>
+              <button class="q-remove" aria-label="Remove from queue"><svg class="icon"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Advanced -->
+        <section class="card advanced-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Advanced</span>
+              <span class="tag-new">Power tools</span>
+            </div>
+            <button class="collapse" aria-label="Collapse advanced options"><svg class="icon"><use href="#i-chevron"/></svg></button>
+          </div>
+
+          <div class="adv-grid">
+            <label class="adv-field">
+              <span class="adv-label">Cookies from browser</span>
+              <span class="adv-control select">
+                <svg class="icon"><use href="#i-globe"/></svg>
+                <select aria-label="Cookies from browser">
+                  <option>Microsoft Edge</option>
+                  <option>Google Chrome</option>
+                  <option>Mozilla Firefox</option>
+                  <option>None</option>
+                </select>
+                <svg class="icon chev"><use href="#i-chevron"/></svg>
+              </span>
+            </label>
+
+            <div class="adv-pair">
+              <label class="adv-field">
+                <span class="adv-label">Speed limit</span>
+                <span class="adv-control"><input value="5 MB/s" aria-label="Speed limit"></span>
+              </label>
+              <div class="adv-field">
+                <span class="adv-label">Parallel fragments</span>
+                <span class="adv-control stepper">
+                  <button type="button" id="fragMinus" aria-label="Fewer fragments">−</button>
+                  <span id="fragValue">4</span>
+                  <button type="button" id="fragPlus" aria-label="More fragments">+</button>
+                </span>
+              </div>
+            </div>
+
+            <label class="adv-field">
+              <span class="adv-label">Clip range <span class="opt">optional</span></span>
+              <span class="adv-control">
+                <svg class="icon"><use href="#i-scissors"/></svg>
+                <input placeholder="Full video — e.g. 00:30–12:00" aria-label="Clip range">
+              </span>
+            </label>
+
+            <label class="adv-field">
+              <span class="adv-label">Filename template</span>
+              <span class="adv-control mono"><input value="%(title)s [%(id)s].%(ext)s" aria-label="Filename template"></span>
+            </label>
+          </div>
+
+          <div class="adv-note">
+            <svg class="icon"><use href="#i-shield"/></svg>
+            <span>Cookies stay on this PC — used only for private or age-gated videos.</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      <div class="folder-group">
+        <span class="eyebrow small">Save to</span>
+        <div class="folder-row">
+          <div class="folder-field">
+            <svg class="icon"><use href="#i-folder"/></svg>
+            <span class="folder-path">C:\Users\home\Downloads</span>
+          </div>
+          <button class="btn btn-soft small">Browse</button>
+          <button class="icon-button bordered" aria-label="Open folder" title="Open folder">
+            <svg class="icon"><use href="#i-external"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="footer-actions">
+        <div class="run-status"><span class="status-dot"></span><span>Ready · 3 items queued</span></div>
+        <button class="btn btn-danger-soft" id="stopBtn">
+          <svg class="icon"><use href="#i-stop"/></svg>Stop
+        </button>
+        <button class="btn btn-primary" id="startBtn">
+          <svg class="icon"><use href="#i-download"/></svg>Start download
+          <span class="kbd">Ctrl ↵</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const toast = (message) => {
+    const node = document.getElementById('toast');
+    node.textContent = message;
+    node.classList.add('show');
+    clearTimeout(node._timer);
+    node._timer = setTimeout(() => node.classList.remove('show'), 2200);
+  };
+
+  // Playlist scope: segmented control enables the items field only for "Pick items".
+  const scopeButtons = [...document.querySelectorAll('#scopeSeg .seg')];
+  const itemsInput = document.getElementById('itemsInput');
+  scopeButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      scopeButtons.forEach((other) => other.classList.toggle('active', other === button));
+      const pickingItems = button.dataset.scope === 'items';
+      itemsInput.disabled = !pickingItems;
+      if (pickingItems) itemsInput.focus();
+    });
+  });
+
+  // Format tiles: audio-only reveals codec choices.
+  const formatTiles = [...document.querySelectorAll('#formatGrid .format-tile')];
+  const audioRow = document.getElementById('audioRow');
+  formatTiles.forEach((tile) => {
+    tile.addEventListener('click', () => {
+      formatTiles.forEach((other) => other.classList.toggle('active', other === tile));
+      audioRow.hidden = tile.dataset.format !== 'audio';
+    });
+  });
+
+  // Codec choices.
+  const codecChips = [...document.querySelectorAll('.codec-chip')];
+  codecChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      codecChips.forEach((other) => other.classList.toggle('active', other === chip));
+    });
+  });
+
+  // Switches (decorative mockup state).
+  document.querySelectorAll('.switch').forEach((toggle) => {
+    toggle.addEventListener('click', () => {
+      const isOn = toggle.classList.toggle('on');
+      toggle.setAttribute('aria-checked', String(isOn));
+      if (toggle.getAttribute('aria-label') === 'Subtitles') {
+        document.getElementById('subControls').style.visibility = isOn ? 'visible' : 'hidden';
+      }
+    });
+  });
+
+  // Parallel fragment stepper.
+  const fragValue = document.getElementById('fragValue');
+  const changeFragments = (delta) => {
+    const next = Math.max(1, Math.min(16, Number(fragValue.textContent) + delta));
+    fragValue.textContent = String(next);
+  };
+  document.getElementById('fragMinus').addEventListener('click', () => changeFragments(-1));
+  document.getElementById('fragPlus').addEventListener('click', () => changeFragments(1));
+
+  // Footer actions (mockup feedback only).
+  document.getElementById('startBtn').addEventListener('click', () => {
+    toast('Queued — this is a static mockup, no download starts');
+  });
+  document.getElementById('stopBtn').addEventListener('click', () => {
+    toast('Stop asks yt-dlp to cancel after the current fragment');
+  });
+  document.getElementById('pasteBtn').addEventListener('click', () => {
+    toast('Reads the clipboard through the Python js_api bridge');
+  });
+  document.getElementById('previewBtn').addEventListener('click', () => {
+    toast('Calls extract_info(url, download=False) through js_api');
+  });
+
+  // Decorative: let the screenshot sit on a clean barber-pole phase.
+  document.querySelectorAll('.bar > span').forEach((fill) => {
+    fill.style.backgroundImage = 'repeating-linear-gradient(115deg, rgba(255,255,255,0.16) 0 6px, rgba(255,255,255,0) 6px 14px)';
+  });
+</script>
+</body>
+</html>

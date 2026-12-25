@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mitch-yt-dlp</title>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2-2a5 5 0 0 0-7.07-7.07l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.07 0l-2 2a5 5 0 0 0 7.07 7.07l1.1-1.1"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8L5.3 9.7l4.8-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88"/><path d="M14.47 14.48L20 20"/><path d="M8.12 8.12L12 12"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13L13 20a2 2 0 0 1-2.8 0L3 12.8V3h9.8L20 10.2a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
+  <symbol id="i-subtitles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h4"/><path d="M14 14h3"/><path d="M7 10h6"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l7 7-7 7V5z"/><path d="M13 5l7 7-7 7V5z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v3H3z"/><path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"/><path d="M10 14h4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="logo" src="logo.png" alt="Mitch-yt-dlp">
+        <div>
+          <div class="brand-title">Mitch-yt-dlp <span class="pill-concept">pywebview prototype</span></div>
+          <div class="brand-sub">Friendly downloads, powered by the yt-dlp Python API</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="engine-badge" id="engineBadge" title="Download engine">
+          <span class="status-dot" id="engineDot"></span>
+          <span id="engineVersion">yt-dlp</span>
+          <span class="badge-sep"></span>
+          <span class="engine-ok" id="engineFfmpeg">Checking…</span>
+        </div>
+        <button class="icon-button" id="settingsBtn" aria-label="About this prototype" title="About this prototype">
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <main class="col-main">
+        <section class="card url-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Link or playlist</span>
+              <span class="helper">YouTube, Vimeo, X &amp; <strong>1,800+</strong> sites</span>
+            </div>
+          </div>
+
+          <div class="url-row">
+            <div class="input-wrap">
+              <svg class="icon"><use href="#i-link"/></svg>
+              <input id="urlInput" type="url" spellcheck="false" autocomplete="off" placeholder="Paste a video or playlist link" aria-label="Video URL">
+            </div>
+            <button class="btn btn-ghost" id="pasteBtn" title="Paste from clipboard">
+              <svg class="icon"><use href="#i-clipboard"/></svg>Paste
+            </button>
+            <button class="btn btn-soft" id="previewBtn">
+              <svg class="icon"><use href="#i-sparkles"/></svg><span id="previewBtnLabel">Preview</span>
+            </button>
+          </div>
+
+          <div class="preview" id="preview">
+            <div class="thumb" id="thumb">
+              <svg class="art" viewBox="0 0 152 86" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <defs>
+                  <linearGradient id="thumb-bg" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#123f6b"/>
+                    <stop offset="0.55" stop-color="#0c2c4d"/>
+                    <stop offset="1" stop-color="#071a2e"/>
+                  </linearGradient>
+                  <linearGradient id="thumb-chip" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#1d5a8c"/>
+                    <stop offset="1" stop-color="#0f3558"/>
+                  </linearGradient>
+                  <radialGradient id="thumb-glow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#38bdf8" stop-opacity="0.45"/>
+                    <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="152" height="86" fill="url(#thumb-bg)"/>
+                <g stroke="#5ac8fa" stroke-opacity="0.16" stroke-width="0.6">
+                  <path d="M0 14h152M0 28h152M0 42h152M0 56h152M0 70h152"/>
+                  <path d="M14 0v86M28 0v86M42 0v86M56 0v86M70 0v86M84 0v86M98 0v86M112 0v86M126 0v86M140 0v86"/>
+                </g>
+                <circle cx="76" cy="43" r="40" fill="url(#thumb-glow)"/>
+                <g stroke="#39c6ff" stroke-opacity="0.65" stroke-width="1" fill="none" stroke-linecap="round">
+                  <path d="M68 43H22l-8 8h-8"/>
+                  <path d="M84 43h26l8-8h12"/>
+                  <path d="M76 51v14l-8 8v7"/>
+                  <path d="M76 35V21l8-8V5"/>
+                  <path d="M64 37H46l-6-6h-9"/>
+                  <path d="M88 49h16l7 7h10"/>
+                </g>
+                <g fill="#7dd3fc">
+                  <circle cx="6" cy="51" r="1.5"/><circle cx="130" cy="35" r="1.5"/>
+                  <circle cx="68" cy="80" r="1.5"/><circle cx="84" cy="5" r="1.5"/>
+                  <circle cx="31" cy="31" r="1.5"/><circle cx="121" cy="56" r="1.5"/>
+                </g>
+                <rect x="56" y="27" width="40" height="32" rx="5" fill="url(#thumb-chip)" stroke="#65d3ff" stroke-width="1.2"/>
+                <g stroke="#8bdcff" stroke-width="1.4" stroke-linecap="round">
+                  <path d="M62 22v5M70 22v5M78 22v5M86 21v6"/>
+                  <path d="M62 59v5M70 59v5M78 59v5M86 59v5"/>
+                  <path d="M51 33h5M51 41h5M51 49h5"/>
+                  <path d="M96 33h5M96 41h5M96 49h5"/>
+                </g>
+                <rect x="65" y="36" width="22" height="14" rx="2.5" fill="#071a2e" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="0.9"/>
+                <text x="76" y="46" text-anchor="middle" font-family="Consolas, monospace" font-size="7.5" font-weight="700" fill="#9fe3ff" letter-spacing="1">CPU</text>
+                <g fill="#ffb454">
+                  <circle cx="59" cy="15" r="1.7"/><circle cx="93" cy="70" r="1.7"/>
+                </g>
+                <path d="M112 70l12-5.5v11L112 70z" fill="#f59e0b" opacity="0.9"/>
+                <rect x="118" y="64.5" width="2.4" height="11" rx="1" fill="#fbbf24" opacity="0.9"/>
+              </svg>
+              <img class="thumb-img" id="thumbImage" alt="" hidden>
+              <span class="dur" id="thumbDuration" hidden></span>
+            </div>
+            <div class="preview-info">
+              <div class="chips" id="previewChips">
+                <span class="chip"><i></i>Waiting for a link</span>
+              </div>
+              <div class="preview-title placeholder" id="previewTitle">Paste a link and press Preview to see what will be downloaded.</div>
+              <div class="preview-meta placeholder" id="previewMeta">Title, channel, duration and size appear here before anything is saved.</div>
+              <div class="preview-est" id="previewEst">
+                <svg class="icon"><use href="#i-download"/></svg>
+                <span id="previewEstText">No download started</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="scope-row">
+            <span class="field-label">Playlist scope</span>
+            <div class="segmented" id="scopeSeg" role="group" aria-label="Playlist scope">
+              <button class="seg active" type="button" data-scope="all">Whole playlist <span class="count" id="playlistCountBadge" hidden></span></button>
+              <button class="seg" type="button" data-scope="single">This video only</button>
+              <button class="seg" type="button" data-scope="items">Pick items</button>
+            </div>
+            <div class="items-field">
+              <input id="itemsInput" placeholder="e.g. 1-5, 8, 12" disabled aria-label="Playlist items to download" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+        </section>
+
+        <section class="card format-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Download as</span>
+              <span class="helper">Best quality merges the best video + audio</span>
+            </div>
+            <span class="custom-format" title="A custom format string picker can be added after the prototype"><svg class="icon"><use href="#i-sliders"/></svg>Custom format</span>
+          </div>
+
+          <div class="format-grid" id="formatGrid" role="group" aria-label="Download format">
+            <button class="format-tile active" type="button" data-format="best">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">Best quality</span>
+              <span class="tile-sub">Video + audio · up to 4K</span>
+            </button>
+            <button class="format-tile" type="button" data-format="1080">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-download"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">1080p</span>
+              <span class="tile-sub">Video + audio · ≤1080p</span>
+            </button>
+            <button class="format-tile" type="button" data-format="720">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-download"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">720p</span>
+              <span class="tile-sub">Smaller file · ≤720p</span>
+            </button>
+            <button class="format-tile" type="button" data-format="audio">
+              <span class="tile-top">
+                <span class="tile-icon"><svg class="icon"><use href="#i-play"/></svg></span>
+                <span class="tile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+              </span>
+              <span class="tile-title">Audio only</span>
+              <span class="tile-sub" id="audioTileSub">MP3 · 192 kbps (FFmpeg)</span>
+            </button>
+          </div>
+
+          <div class="audio-row" id="audioRow" hidden>
+            <span class="field-label">Audio output</span>
+            <button class="codec-chip active" type="button" data-codec="mp3">MP3 · 192 kbps</button>
+            <button class="codec-chip" type="button" data-codec="m4a">M4A · 256 kbps</button>
+            <button class="codec-chip" type="button" data-codec="opus">Opus · 160 kbps</button>
+            <button class="codec-chip" type="button" data-codec="original">Original audio (no re-encode)</button>
+          </div>
+        </section>
+
+        <section class="card extras-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Finishing touches</span>
+              <span class="helper">Post-processing handled by FFmpeg</span>
+            </div>
+          </div>
+
+          <div class="subs-block">
+            <div class="option-row" id="subsRow">
+              <span class="option-icon"><svg class="icon"><use href="#i-subtitles"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Subtitles</div>
+                <div class="option-sub">English (manual + auto-generated)</div>
+              </div>
+              <div class="sub-controls" id="subControls">
+                <label class="mini-check"><input type="checkbox" id="subtitleAuto"><span>Auto-generated</span></label>
+                <label class="mini-check"><input type="checkbox" id="subtitleEmbed"><span>Embed in video</span></label>
+                <span class="format-pill">SRT</span>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Subtitles" data-setting="subtitles"></button>
+            </div>
+          </div>
+
+          <div class="options-grid">
+            <div class="option-row compact">
+              <span class="option-icon"><svg class="icon"><use href="#i-image"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Embed thumbnail</div>
+                <div class="option-sub">Cover art inside the video file</div>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Embed thumbnail" data-setting="embed_thumbnail"></button>
+            </div>
+
+            <div class="option-row compact violet">
+              <span class="option-icon"><svg class="icon"><use href="#i-tag"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Metadata &amp; chapters</div>
+                <div class="option-sub">Title, artist, chapter markers</div>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Embed metadata and chapters" data-setting="embed_metadata"></button>
+            </div>
+
+            <div class="option-row compact orange">
+              <span class="option-icon"><svg class="icon"><use href="#i-skip"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">SponsorBlock</div>
+                <div class="option-sub">Removes sponsor, intro &amp; self-promo</div>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-label="SponsorBlock" data-setting="sponsorblock"></button>
+            </div>
+
+            <div class="option-row compact green">
+              <span class="option-icon"><svg class="icon"><use href="#i-archive"/></svg></span>
+              <div class="option-text">
+                <div class="option-title">Skip already downloaded</div>
+                <div class="option-sub">Archive remembers video IDs</div>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Skip already downloaded videos" data-setting="skip_downloaded"></button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="col-side">
+        <section class="card queue-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Download queue</span>
+            </div>
+            <span class="queue-summary" id="queueSummary"><span class="live-dot idle"></span><span id="queueSummaryText">Idle</span></span>
+          </div>
+
+          <div class="active-job idle" id="activeJob">
+            <div class="idle-title">Queue is idle</div>
+            <div class="idle-sub">Add a link, then press Start download.</div>
+          </div>
+
+          <div class="queue-list" id="queueList"></div>
+        </section>
+
+        <section class="card advanced-card">
+          <div class="section-head">
+            <div class="label-row">
+              <span class="eyebrow">Advanced</span>
+              <span class="tag-new">Power tools</span>
+            </div>
+            <button class="collapse" id="advToggle" type="button" aria-label="Collapse advanced options"><svg class="icon"><use href="#i-chevron"/></svg></button>
+          </div>
+
+          <div class="adv-grid" id="advGrid">
+            <label class="adv-field">
+              <span class="adv-label">Cookies from browser</span>
+              <span class="adv-control select">
+                <svg class="icon"><use href="#i-globe"/></svg>
+                <select id="cookiesSelect" aria-label="Cookies from browser">
+                  <option value="none">None</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="chrome">Google Chrome</option>
+                  <option value="firefox">Mozilla Firefox</option>
+                </select>
+                <svg class="icon chev"><use href="#i-chevron"/></svg>
+              </span>
+            </label>
+
+            <div class="adv-pair">
+              <label class="adv-field">
+                <span class="adv-label">Speed limit</span>
+                <span class="adv-control"><input id="speedLimitInput" placeholder="Unlimited" aria-label="Speed limit" autocomplete="off" spellcheck="false"></span>
+              </label>
+              <div class="adv-field">
+                <span class="adv-label">Parallel fragments</span>
+                <span class="adv-control stepper">
+                  <button type="button" id="fragMinus" aria-label="Fewer fragments">−</button>
+                  <span id="fragValue">4</span>
+                  <button type="button" id="fragPlus" aria-label="More fragments">+</button>
+                </span>
+              </div>
+            </div>
+
+            <label class="adv-field">
+              <span class="adv-label">Clip range <span class="opt">optional</span></span>
+              <span class="adv-control">
+                <svg class="icon"><use href="#i-scissors"/></svg>
+                <input id="clipRangeInput" placeholder="Full video — e.g. 00:30-12:00" aria-label="Clip range" autocomplete="off" spellcheck="false">
+              </span>
+            </label>
+
+            <label class="adv-field">
+              <span class="adv-label">Filename template</span>
+              <span class="adv-control mono"><input id="filenameTemplateInput" aria-label="Filename template" autocomplete="off" spellcheck="false"></span>
+            </label>
+          </div>
+
+          <div class="adv-note" id="advNote">
+            <svg class="icon"><use href="#i-shield"/></svg>
+            <span>Cookies stay on this PC — used only for private or age-gated videos.</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      <div class="folder-group">
+        <span class="eyebrow small">Save to</span>
+        <div class="folder-row">
+          <div class="folder-field" title="Output folder">
+            <svg class="icon"><use href="#i-folder"/></svg>
+            <span class="folder-path" id="folderPath">Loading…</span>
+          </div>
+          <button class="btn btn-soft small" id="browseBtn" type="button">Browse</button>
+          <button class="icon-button bordered" id="openFolderBtn" type="button" aria-label="Open folder" title="Open output folder">
+            <svg class="icon"><use href="#i-external"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="footer-actions">
+        <div class="run-status" id="runStatus">
+          <span class="status-dot" id="runStatusDot"></span>
+          <span id="runStatusText">Connecting…</span>
+        </div>
+        <button class="btn btn-danger-soft" id="stopBtn" type="button" disabled>
+          <svg class="icon"><use href="#i-stop"/></svg>Stop
+        </button>
+        <button class="btn btn-primary" id="startBtn" type="button" disabled>
+          <svg class="icon"><use href="#i-download"/></svg>Start download
+          <span class="kbd">Ctrl ↵</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<dialog class="info-dialog" id="infoDialog">
+  <div class="info-head">
+    <span class="eyebrow">About this prototype</span>
+    <button class="icon-button" id="infoCloseBtn" type="button" aria-label="Close">
+      <svg class="icon"><use href="#i-x"/></svg>
+    </button>
+  </div>
+  <div class="info-grid" id="infoGrid"></div>
+  <div class="info-actions">
+    <button class="btn btn-ghost small" id="resetSettingsBtn" type="button">Reset saved preferences</button>
+    <button class="btn btn-soft small" id="infoDoneBtn" type="button">Done</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
