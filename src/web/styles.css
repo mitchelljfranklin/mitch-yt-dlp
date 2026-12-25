@@ -1061,7 +1061,7 @@
   .toast.danger { background: #fecaca; color: #450a0a; }
   .toast.info { background: #e0f2fe; color: #082f49; }
 
-  /* ---------- Prototype state ---------- */
+  /* ---------- Runtime state ---------- */
 
   .thumb .thumb-img {
     width: 100%;

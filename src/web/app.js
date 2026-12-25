@@ -802,7 +802,6 @@ function buildInfoGrid() {
     ["Output folder", (state.settings && state.settings.output_directory) || ""],
     ["Settings file", info.settings_path || ""],
     ["Download archive", info.archive_path || ""],
-    ["Prototype", "The Tk app is untouched; this window uses its own settings file."],
   ];
   const grid = byId("infoGrid");
   const nodes = [];
@@ -1004,6 +1003,7 @@ function bindEvents() {
 
 function applyInfoHeader() {
   const info = state.info || {};
+  byId("versionPill").textContent = `v${info.app_version || "dev"}`;
   byId("engineVersion").textContent = `yt-dlp ${info.yt_dlp_version || "unknown"}`;
   const ffmpegLabel = byId("engineFfmpeg");
   const engineDot = byId("engineDot");

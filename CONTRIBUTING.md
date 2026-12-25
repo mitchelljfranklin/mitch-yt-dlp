@@ -10,6 +10,7 @@ Thanks for your interest in contributing!
    - Your Windows version
    - Steps to reproduce
    - The URL you tried to download (if shareable)
+   - The app version shown in the title-bar pill / About dialog
    - Any error messages shown
    - The yt-dlp version shown in the top-right of the window
 
@@ -22,7 +23,7 @@ Use the **Feature Request** template and describe:
 
 ## Development Setup
 
-Python 3.14 or newer is required (the same version CI builds with).
+Python 3.14 or newer is required (the same version CI builds with). The app also needs the Microsoft Edge WebView2 Runtime, which ships with Windows 11 and most Windows 10 systems.
 
 ```powershell
 git clone https://github.com/mitchelljfranklin/mitch-yt-dlp
@@ -35,7 +36,11 @@ python src/main.py
 ```
 
 `requirements-dev.txt` adds pytest and a pinned ruff on top of the runtime
-dependencies, so local checks match CI exactly.
+dependencies, so local checks match CI exactly. `requirements.txt` includes
+`pywebview>=6,<7` (plus its Windows `pythonnet`/`clr_loader` dependencies).
+
+The dev app must be launched from the repository root so it finds
+`bin/ffmpeg.exe`. Set `MITCH_WEBVIEW_DEBUG=1` to open WebView2 developer tools.
 
 ## Checks
 
@@ -48,37 +53,41 @@ pytest
 python -m PyInstaller build.spec
 ```
 
-`build.spec` fails if `bin/ffmpeg.exe` or `bin/ffprobe.exe` is missing, so run
-`setup_ffmpeg.py` first. PyInstaller intermediates land in `build/build/`; the
-finished EXE is `dist/Mitch-yt-dlp.exe`.
+`build.spec` fails if `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, or any
+file under `src/web/` is missing, so run `setup_ffmpeg.py` first. PyInstaller
+intermediates land in `build/build/`; the finished EXE is
+`dist/Mitch-yt-dlp.exe`.
 
 ## Project Structure
 
 ```
 mitch-yt-dlp/
 ├── src/
-│   ├── main.py          # Entry point
-│   ├── app.py           # Main window (UI layout, button handlers, polling)
-│   ├── downloader.py    # yt-dlp wrapper (threaded downloads, progress)
-│   ├── settings.py      # Preference persistence (%APPDATA%)
-│   └── version.py       # APP_VERSION, kept in sync with release tags
-├── tests/               # pytest suite (no GUI/network required)
-├── bin/                 # FFmpeg binaries (populated by setup_ffmpeg.py)
-├── pyproject.toml       # ruff + pytest configuration
-├── requirements.txt     # Runtime dependencies
-├── requirements-dev.txt # Runtime deps + pinned ruff/pytest
-├── setup_ffmpeg.py      # Downloads FFmpeg Windows builds
-└── build.spec           # PyInstaller packaging config
+│   ├── main.py           # Entry point
+│   ├── webview_app.py    # pywebview window + JavaScript bridge
+│   ├── web_downloader.py # Preview, option building, queue, yt-dlp helpers
+│   ├── web_settings.py   # Preference persistence (%APPDATA%)
+│   ├── version.py        # APP_VERSION, kept in sync with release tags
+│   └── web/              # index.html, styles.css, app.js, logo.png
+├── tests/                # pytest suite (no GUI/network required)
+├── images/               # README logo and screenshot
+├── bin/                  # FFmpeg binaries (populated by setup_ffmpeg.py)
+├── pyproject.toml        # ruff + pytest configuration
+├── requirements.txt      # Runtime/build dependencies
+├── requirements-dev.txt  # Runtime deps + pinned ruff/pytest
+├── setup_ffmpeg.py       # Downloads FFmpeg Windows builds
+└── build.spec            # PyInstaller packaging config
 ```
 
 ## Code Style
 
 - **Human-readable names** — no single-letter variables (use `error` not `e`, `percentage` not `pct`, `options` not `opts`)
-- Every function and class must have a **docstring** describing what it does
-- Keep UI logic in `app.py`, download logic in `downloader.py`, and user preferences in `settings.py`
-- **Threading**: all yt-dlp work happens on a background thread; UI updates happen on the main thread via `after()` polling
-- Use module-level constants for colors, intervals, and status values — no magic numbers
-- Imports inside `src/` are flat (`from downloader import Downloader`) because both `main.py` and `build.spec` add `src/` to the import path
+- Every Python function and class must have a **docstring** describing what it does
+- Keep UI/bridge logic in `webview_app.py` and `src/web/`, download logic in `web_downloader.py`, and preferences in `web_settings.py`
+- **Threading**: yt-dlp work runs on the queue worker thread; progress and queue updates reach the page as `handleEvent` bridge events, and JavaScript updates the DOM on the page side
+- Use module-level constants for intervals, limits, status values, and event names — no magic numbers
+- Imports inside `src/` are flat (`from web_downloader import DownloadQueue`) because both `main.py` and `build.spec` add `src/` to the import path
+- Keep the UI dependency-free (vanilla HTML/CSS/JS, no bundler)
 - Test on Windows before submitting a PR
 
 ## Pull Requests
@@ -92,14 +101,15 @@ mitch-yt-dlp/
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed:
 
-1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `1.1.0.0`)
+1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `2.0.0.0`), and its docstring
 2. Commit and push to `main`
-3. `git tag v1.1.0.0 && git push origin v1.1.0.0`
+3. `git tag v2.0.0.0 && git push origin v2.0.0.0` (using the version you bumped to)
 
 The workflow refuses to publish if the tag and `APP_VERSION` disagree, then
-attaches `dist/Mitch-yt-dlp.exe` to the GitHub release. CI installs with
-`pip install --upgrade`, so each release bundles the newest stable yt-dlp from
-PyPI; the release notes record the resolved Python, yt-dlp, and FFmpeg versions.
+attaches `dist/Mitch-yt-dlp.exe` and `dist/Mitch-yt-dlp.exe.sha256` to the
+GitHub release. CI installs with `pip install --upgrade`, so each release
+bundles the newest stable yt-dlp and pywebview from PyPI; release notes record
+the resolved Python, yt-dlp, pywebview, and FFmpeg versions.
 
 Published tags are immutable. The `Protect release tags` ruleset rejects moving
 or deleting anything matching `v*`, and the `Protect main` ruleset rejects

@@ -1,10 +1,10 @@
 """
-pywebview bridge and window runner for the Mitch-yt-dlp prototype.
+pywebview bridge and window runner for Mitch-yt-dlp.
 
 The page calls public ``WebApi`` methods through ``window.pywebview.api`` and
 receives queue snapshots, progress, and toasts through ``evaluate_js``.
-``web_downloader`` and ``web_settings`` hold the UI-independent logic, so the
-existing ttkbootstrap application and its files are left untouched.
+``web_downloader`` and ``web_settings`` hold the UI-independent logic, keeping
+the bridge small and testable without pywebview installed.
 """
 
 import json
@@ -41,7 +41,7 @@ WINDOW_TITLE = "Mitch-yt-dlp"
 WEB_DIRECTORY_NAME = "web"
 INDEX_FILE_NAME = "index.html"
 WINDOW_WIDTH = 1320
-WINDOW_HEIGHT = 880
+WINDOW_HEIGHT = 920
 MINIMUM_WINDOW_SIZE = (1024, 720)
 WINDOW_BACKGROUND_COLOR = "#060d17"
 DEBUG_ENVIRONMENT_VARIABLE = "MITCH_WEBVIEW_DEBUG"
@@ -59,7 +59,7 @@ def web_assets_directory():
 
 
 def index_file_path():
-    """Return the absolute path of the prototype's HTML page."""
+    """Return the absolute path of the application's HTML page."""
     return os.path.join(web_assets_directory(), INDEX_FILE_NAME)
 
 
@@ -110,10 +110,10 @@ def _read_clipboard_text():
 
 
 class WebApi:
-    """JavaScript API methods and state backing the prototype window."""
+    """JavaScript API methods and state backing the application window."""
 
     def __init__(self):
-        """Load prototype settings and create the download queue."""
+        """Load application settings and create the download queue."""
         self._window = None
         self._settings_lock = threading.Lock()
         stored_settings = load_settings()

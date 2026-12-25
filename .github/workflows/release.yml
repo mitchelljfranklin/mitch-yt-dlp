@@ -33,6 +33,13 @@ jobs:
       - run: python setup_ffmpeg.py
       - run: python -m PyInstaller build.spec
 
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 "dist\Mitch-yt-dlp.exe").Hash.ToLower()
+          "$hash  Mitch-yt-dlp.exe" | Set-Content -Path "dist\Mitch-yt-dlp.exe.sha256" -Encoding ascii
+          Write-Output "SHA-256: $hash"
+
       - name: Record bundled engine versions
         id: versions
         shell: pwsh
@@ -94,4 +101,4 @@ jobs:
           Set-Content -Path $notesPath -Value $notes -Encoding utf8
 
           gh release edit $tag --notes-file $notesPath
-          gh release upload $tag "dist/Mitch-yt-dlp.exe" --clobber
+          gh release upload $tag "dist/Mitch-yt-dlp.exe" "dist/Mitch-yt-dlp.exe.sha256" --clobber

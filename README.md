@@ -1,6 +1,6 @@
 <p align="center">
   <a href="images/MitchYTLogo.png">
-    <img src="images/MitchYTLogo.png" alt="Mitch YT-DLP Logo" height="80">
+    <img src="images/MitchYTLogo.png" alt="Mitch YT-DLP Logo" height="110">
   </a>
 </p>
 
@@ -15,7 +15,7 @@
       <img src="https://img.shields.io/github/v/release/mitchelljfranklin/mitch-yt-dlp?color=blue&style=for-the-badge" alt="Version">
     </a>
     <a href="https://github.com/mitchelljfranklin/mitch-yt-dlp/blob/main/LICENSE">
-      <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="License">
+      <img src="https://img.shields.io/github/license/mitchelljfranklin/mitch-yt-dlp?color=blue&style=for-the-badge" alt="License">
     </a>
     <a href="https://github.com/mitchelljfranklin/mitch-yt-dlp">
       <img src="https://img.shields.io/github/stars/mitchelljfranklin/mitch-yt-dlp?color=gold&style=for-the-badge" alt="GitHub stars">
@@ -28,22 +28,24 @@
 
 ## Features
 
-- **Simple, clean interface** — paste a URL, pick a folder, hit Start
-- **Playlist support** — download entire playlists with one click, with live video counter
-- **Video-only mode** — toggle to grab just the video from a playlist link instead of every entry
-- **MP3 conversion** — toggle to extract audio as MP3 (FFmpeg bundled)
-- **Real-time progress** — speed, ETA, and percentage while downloading
-- **Stop & Exit** — cancel downloads with Stop, close the app with Exit
-- **Clear failure reporting** — playlists keep going, then list what failed
-- **Remembers your settings** — output folder and toggle choices are restored
-- **Keyboard shortcuts** — Enter to start, Escape to stop
-- **Standalone `.exe`** — no Python installation needed, everything bundled
+- **Modern desktop interface** — a dark, focused pywebview window with a native WebView2 renderer and a built-in app logo
+- **Live preview** — paste a link and see the title, channel, duration, thumbnail, playlist count, and estimated size before downloading
+- **Download presets** — Best quality, 1080p, 720p, or Audio only (MP3, M4A, Opus, or original audio)
+- **Playlist control** — download a whole playlist, just the video in a mixed link, or picked items like `1-5, 8, 12`
+- **Finishing touches** — English subtitles (manual + auto-generated, optional embed), embedded thumbnail, metadata + chapters, SponsorBlock cuts, and an archive for skipping videos you already downloaded
+- **Power tools** — browser cookies (Edge, Chrome, Firefox), friendly speed limits (`5 MB/s`), parallel fragments, clip ranges (`00:30-12:00`), and filename templates
+- **Live download queue** — speed, ETA, bytes, playlist progress, per-item status, Stop for cooperative cancellation, and remove for waiting or finished items
+- **Clear failure reporting** — playlists keep going, and failed items stay in the queue with yt-dlp's cleaned error message
+- **Remembers your setup** — output folder, format, toggles, advanced fields, and archive are restored on the next launch
+- **Standalone `.exe`** — no Python installation needed; yt-dlp, pywebview, and FFmpeg are bundled
 
 ## Quick Start
 
 ### Option 1: Download the EXE (recommended)
 
-Grab the latest `Mitch-yt-dlp.exe` from [Releases](https://github.com/mitchelljfranklin/mitch-yt-dlp/releases) — no setup required.
+Grab the latest `Mitch-yt-dlp.exe` from [Releases](https://github.com/mitchelljfranklin/mitch-yt-dlp/releases) — no Python setup required.
+
+Mitch-yt-dlp uses the **Microsoft Edge WebView2 Runtime** for its window. It is included with Windows 11 and most Windows 10 installations; if it is missing, install the Evergreen Runtime from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ### Option 2: Run from source
 
@@ -53,44 +55,53 @@ cd mitch-yt-dlp
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python setup_ffmpeg.py   # optional: enables MP3 conversion
+python setup_ffmpeg.py
 python src/main.py
 ```
+
+Run `python src/main.py` from the repository root so the development app finds the bundled FFmpeg binaries in `bin/`.
 
 ## Building from source
 
 ```powershell
-# Install dependencies
-pip install -r requirements.txt
+# Install runtime + build dependencies
+pip install -r requirements-dev.txt
 
-# Download FFmpeg Windows binaries (required for MP3 conversion
-# and enforced by build.spec)
+# Download FFmpeg Windows binaries (required by build.spec)
 python setup_ffmpeg.py
 
-# Build standalone EXE
+# Build the standalone EXE
 python -m PyInstaller build.spec
 # Output: dist\Mitch-yt-dlp.exe
 ```
 
+`build.spec` fails loudly when `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, or the web UI assets under `src/web/` are missing.
+
 ## How it works
 
-Mitch-yt-dlp imports [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a Python library rather than shelling out to a CLI process. This gives finer control over progress reporting and cancellation.
+Mitch-yt-dlp imports [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a Python
+library rather than shelling out to a CLI process. The interface is plain
+HTML/CSS/JavaScript rendered by [pywebview](https://pywebview.flowrl.com/) in
+a native Windows WebView2 window, with a small Python bridge for previews,
+settings, folders, clipboard access, and the download queue.
 
 | Component | Technology |
 |---|---|
-| UI Framework | [ttkbootstrap](https://github.com/israel-dryer/ttkbootstrap) |
+| UI Framework | [pywebview](https://pywebview.flowrl.com/) 6 (WebView2 / Edge Chromium) |
+| Interface | HTML, CSS, and vanilla JavaScript in `src/web/` |
 | Download Engine | [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Python API) |
-| Audio Encoding | [FFmpeg](https://ffmpeg.org/) (bundled in EXE) |
+| Audio & media processing | [FFmpeg](https://ffmpeg.org/) (bundled in EXE) |
 | Packaging | [PyInstaller](https://pyinstaller.org/) |
 
-![alt text](images/app.png)
+![Mitch-yt-dlp interface](images/app.png)
 
 ## Requirements
 
 - **Windows 10/11** (64-bit)
-- **For source installs**: Python 3.14+, plus FFmpeg in `bin/` (via `setup_ffmpeg.py`) or on `PATH` for MP3 conversion.
+- **Microsoft Edge WebView2 Runtime** (preinstalled on Windows 11 and most Windows 10 systems)
+- **For source installs**: Python 3.14+, plus FFmpeg in `bin/` (via `setup_ffmpeg.py`) or on `PATH` for audio conversion, embeds, SponsorBlock, and clip trimming
 
-  The released EXE bundles Python, yt-dlp, and FFmpeg — no other dependencies.
+  The released EXE bundles Python, yt-dlp, pywebview, and FFmpeg — no other dependencies.
 
 ## Contributing
 
@@ -110,5 +121,5 @@ MIT — see [LICENSE](LICENSE) for details.
 ---
 
 <p align="center">
-  Built with ❤️ using <a href="https://github.com/israel-dryer/ttkbootstrap">ttkbootstrap</a> and <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>
+  Built with ❤️ using <a href="https://pywebview.flowrl.com/">pywebview</a> and <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>
 </p>

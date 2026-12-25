@@ -1,15 +1,16 @@
 """
 Download FFmpeg Windows binaries for bundling with Mitch-yt-dlp.
 
-FFmpeg is required for the "Convert to MP3" post-processing feature.
-This script fetches the latest essentials build from gyan.dev and
-extracts ffmpeg.exe and ffprobe.exe into the ``bin/`` directory.
+FFmpeg is required for audio conversion, embedding thumbnails, metadata,
+subtitles, SponsorBlock cuts, and clip trimming.  This script fetches the
+latest essentials build from gyan.dev and extracts ffmpeg.exe and ffprobe.exe
+into the ``bin/`` directory.
 
 Usage:
     python setup_ffmpeg.py
 
 Exits with a non-zero status when the binaries cannot be fetched, so CI
-fails loudly instead of producing an EXE without MP3 support.
+fails loudly instead of producing an EXE without FFmpeg support.
 """
 
 import os

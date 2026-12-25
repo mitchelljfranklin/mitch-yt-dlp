@@ -1,10 +1,10 @@
 """
-Settings persistence for the pywebview prototype.
+Settings persistence for Mitch-yt-dlp.
 
-Stored separately from the ttkbootstrap app's settings so trying the
-prototype never changes the existing application's preferences.  Loading
-is deliberately forgiving: a missing, unreadable, or malformed file falls
-back to defaults, and only values of the expected type and shape survive.
+Settings live in ``%APPDATA%\\Mitch-yt-dlp\\webview-settings.json`` so the
+chosen output folder and every option survive restarts.  Loading is
+deliberately forgiving: a missing, unreadable, or malformed file falls back to
+defaults, and only values of the expected type and shape survive.
 """
 
 import json
@@ -55,7 +55,7 @@ def application_directory():
 
 
 def settings_file_path():
-    """Return the per-user prototype settings file path."""
+    """Return the per-user settings file path."""
     return os.path.join(application_directory(), SETTINGS_FILE_NAME)
 
 
