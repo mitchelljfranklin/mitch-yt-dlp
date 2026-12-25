@@ -19,7 +19,7 @@ Mitch-yt-dlp is a **local desktop application** — it runs entirely on your mac
 
 When you preview or start a download, yt-dlp makes HTTP/HTTPS requests to the video platform you provided (YouTube, Vimeo, etc.) to fetch metadata and media streams. These are the same requests yt-dlp would make from the command line. Mitch-yt-dlp does not intercept, log, or redirect them.
 
-If you enable **Cookies from browser**, yt-dlp reads cookies from the browser profile you selected on this PC and sends them only to the sites involved in that request. Cookies are not copied, stored, or uploaded anywhere by Mitch-yt-dlp.
+If you enable **Cookies from browser**, yt-dlp reads cookies from the browser profile you selected on this PC and sends them only to the sites involved in that request. If you choose a **Cookies file**, yt-dlp reads that local Netscape-format file directly. In both cases the cookies stay on your PC; Mitch-yt-dlp stores only the selected browser name or file path in its settings and never copies or uploads cookie contents.
 
 ### Files written to disk
 

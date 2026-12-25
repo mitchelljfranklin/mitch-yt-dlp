@@ -27,7 +27,7 @@ If applicable, add screenshots to help explain.
 ### Environment
 
 - Windows version: [e.g. Windows 11 23H2]
-- App version: [e.g. v2.0.0.0, or commit hash]
+- App version: [e.g. v2.0.0.1, or commit hash]
 - How installed: [EXE from Releases / built from source]
 
 ### Additional context

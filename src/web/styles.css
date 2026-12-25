@@ -955,6 +955,16 @@
   .adv-control.select option { background: #0f2034; color: #e7f1ff; }
   .adv-control.select .chev { width: 12px; height: 12px; color: #7f9aba; }
 
+  .cookie-file-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .cookie-file-row .adv-control { flex: 1; min-width: 0; padding: 0 8px; }
+  .cookie-file-row .adv-control input { text-overflow: ellipsis; font-size: 10px; color: #cfe0f5; }
+  .cookie-file-row .adv-control input::placeholder { font-size: 10px; }
+  .cookie-file-row .btn.small { height: 31px; padding: 0 10px; flex: none; }
+  .cookie-file-row .icon-button { width: 31px; height: 31px; flex: none; border-radius: 8px; }
+  .cookie-file-row .icon-button .icon { width: 12px; height: 12px; }
+  .cookie-file-row .icon-button:disabled { opacity: 0.35; cursor: default; }
+  .cookie-file-row .icon-button:disabled:hover { background: rgba(148, 180, 224, 0.06); color: #b9cfe9; }
+
   .adv-control.stepper { padding: 0 4px; gap: 0; }
   .adv-control.stepper button {
     width: 22px;

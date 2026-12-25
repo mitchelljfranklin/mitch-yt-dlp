@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 import yt_dlp
 
 from web_settings import (
+    ALLOWED_VALUES,
     DEFAULT_FILENAME_TEMPLATE,
     MAX_PARALLEL_FRAGMENTS,
     MIN_PARALLEL_FRAGMENTS,
@@ -69,7 +70,18 @@ NOTICE_INFO = "info"
 FORMAT_KEYS = ("best", "1080", "720", "audio")
 AUDIO_CODECS = ("mp3", "m4a", "opus", "original")
 PLAYLIST_SCOPES = ("all", "single", "items")
-COOKIE_BROWSERS = ("none", "edge", "chrome", "firefox")
+COOKIE_BROWSERS = ALLOWED_VALUES["cookies_browser"]
+COOKIE_BROWSER_LABELS = {
+    "edge": "Microsoft Edge",
+    "chrome": "Google Chrome",
+    "brave": "Brave",
+    "firefox": "Mozilla Firefox",
+    "chromium": "Chromium",
+    "opera": "Opera",
+    "vivaldi": "Vivaldi",
+}
+COOKIE_FILE_HEADERS = ("# Netscape HTTP Cookie File", "# HTTP Cookie File")
+GENERIC_COOKIE_LOAD_ERROR = "failed to load cookies"
 
 FORMAT_LABELS = {
     "best": "Best quality",
@@ -311,6 +323,126 @@ def validate_url(url):
     return text
 
 
+def validate_cookies_browser(value):
+    """Validate the selected browser key and return it (``"none"`` by default)."""
+    browser = str(value or "none").strip().lower()
+    if browser not in COOKIE_BROWSERS:
+        raise ValueError("Choose a valid browser for cookies.")
+    return browser
+
+
+def validate_cookies_file(path):
+    """Return a readable Netscape-format cookies file path, or ``""``."""
+    text = str(path or "").strip()
+    if not text:
+        return ""
+    if not os.path.isfile(text):
+        raise ValueError("Cookies file not found. Choose a valid cookies.txt file.")
+    try:
+        with open(text, "r", encoding="utf-8-sig", errors="replace") as cookie_file:
+            first_line = cookie_file.readline().strip()
+    except OSError as error:
+        raise ValueError("Could not read the selected cookies file.") from error
+    if first_line not in COOKIE_FILE_HEADERS:
+        raise ValueError(
+            "Cookies file must be Netscape/Mozilla format. Export a cookies.txt "
+            "file from your browser and choose it again."
+        )
+    return text
+
+
+def validate_cookie_options(options):
+    """Return validated ``(browser, cookies_file)`` from page cookie options."""
+    if not isinstance(options, dict):
+        return "none", ""
+    return (
+        validate_cookies_browser(options.get("cookies_browser")),
+        validate_cookies_file(options.get("cookies_file")),
+    )
+
+
+def apply_cookie_options(options, cookies_browser, cookies_file):
+    """Add yt-dlp's browser or cookies-file cookie source to *options*.
+
+    A cookies file takes precedence when both are supplied, so a browser whose
+    encrypted cookie store cannot be read never blocks a working export.
+    """
+    if cookies_file:
+        options["cookiefile"] = cookies_file
+    elif cookies_browser and cookies_browser != "none":
+        options["cookiesfrombrowser"] = (cookies_browser,)
+
+
+def friendly_cookie_error(message, cookie_source):
+    """
+    Rewrite yt-dlp cookie-loading errors into actionable, user-facing text.
+
+    Chromium browsers on Windows protect cookies with App-Bound Encryption,
+    and a running browser locks its cookie database; both otherwise surface as
+    the unhelpful "failed to load cookies".
+    """
+    cleaned_message = clean_error_message(str(message or ""))
+    lowered = cleaned_message.lower()
+    source = cookie_source if isinstance(cookie_source, dict) else {}
+    browser = source.get("cookies_browser") or "none"
+    cookies_file = source.get("cookies_file") or ""
+    browser_label = COOKIE_BROWSER_LABELS.get(browser, "browser")
+
+    if "could not copy chrome cookie database" in lowered:
+        return (
+            f"Could not read {browser_label} cookies because its database is locked. "
+            f"Close {browser_label} completely (including background processes) and "
+            "try again, or choose a cookies.txt file under Cookies file."
+        )
+    if "failed to decrypt with dpapi" in lowered or "app-bound encryption" in lowered:
+        return (
+            f"Windows App-Bound Encryption blocks reading {browser_label} cookies. "
+            "Export a cookies.txt file (Netscape format) from your browser and choose "
+            "it under Cookies file, or use Firefox."
+        )
+    if "could not find" in lowered and "cookies database" in lowered:
+        return (
+            f"Could not find {browser_label} cookies. Make sure {browser_label} is "
+            "installed and signed in, or choose a cookies file."
+        )
+    if GENERIC_COOKIE_LOAD_ERROR in lowered:
+        if cookies_file:
+            return (
+                "Could not load the selected cookies file. Export it again in "
+                "Netscape/Mozilla cookies.txt format."
+            )
+        if browser != "none":
+            return (
+                f"Could not load cookies from {browser_label}. Close {browser_label} "
+                "completely and try again, or export a cookies.txt file and choose it "
+                "under Cookies file."
+            )
+        return (
+            "Could not load cookies. Check the selected browser or cookies.txt file "
+            "and try again."
+        )
+    return cleaned_message
+
+
+def collect_error_messages(error, logger_messages, cookie_source):
+    """Merge an exception and yt-dlp's logged errors, with cookie guidance."""
+    messages = [
+        clean_error_message(str(message))
+        for message in logger_messages
+        if str(message or "").strip()
+    ]
+    if error is not None:
+        error_text = error_message(error)
+        if GENERIC_COOKIE_LOAD_ERROR not in error_text.lower() or not messages:
+            messages.insert(0, error_text)
+    friendly_messages = []
+    for message in messages:
+        friendly = friendly_cookie_error(message, cookie_source)
+        if friendly and friendly not in friendly_messages:
+            friendly_messages.append(friendly)
+    return friendly_messages
+
+
 def url_has_playlist_parameter(url):
     """Return ``True`` when *url* carries a playlist-style query parameter."""
     query_parameters = parse_qs(urlparse(url).query)
@@ -417,9 +549,8 @@ def validate_job_request(payload):
     if clip_range:
         parse_clip_range(clip_range)
 
-    cookies_browser = str(payload.get("cookies_browser") or "none")
-    if cookies_browser not in COOKIE_BROWSERS:
-        raise ValueError("Choose a valid browser for cookies.")
+    cookies_browser = validate_cookies_browser(payload.get("cookies_browser"))
+    cookies_file = validate_cookies_file(payload.get("cookies_file"))
 
     request = {
         "url": url,
@@ -436,6 +567,7 @@ def validate_job_request(payload):
         "sponsorblock": bool(payload.get("sponsorblock")),
         "skip_downloaded": bool(payload.get("skip_downloaded")),
         "cookies_browser": cookies_browser,
+        "cookies_file": cookies_file,
         "speed_limit": speed_limit,
         "parallel_fragments": normalize_parallel_fragments(
             payload.get("parallel_fragments", 4)
@@ -528,8 +660,11 @@ def build_download_options(
             os.makedirs(archive_directory, exist_ok=True)
         options["download_archive"] = download_archive
 
-    if request["cookies_browser"] != "none":
-        options["cookiesfrombrowser"] = (request["cookies_browser"],)
+    apply_cookie_options(
+        options,
+        request.get("cookies_browser", "none"),
+        request.get("cookies_file", ""),
+    )
 
     rate_limit = parse_rate_limit(request["speed_limit"])
     if rate_limit is not None:
@@ -604,7 +739,34 @@ def _preview_logger():
     return DownloadLogger()
 
 
-def _extract_single_info(url):
+def _run_preview_extraction(url, options, cookie_source):
+    """Run preview extraction, turning cookie failures into clear ValueErrors."""
+    logger = options["logger"]
+    try:
+        with yt_dlp.YoutubeDL(options) as youtube_downloader:
+            return youtube_downloader.extract_info(url, download=False)
+    except Exception as error:
+        combined = f"{error} {' '.join(logger.error_messages)}".lower()
+        if "cookie" in combined or "dpapi" in combined:
+            messages = collect_error_messages(
+                error, logger.error_messages, cookie_source
+            )
+            raise ValueError(" ".join(messages)) from error
+        raise
+
+
+def _apply_preview_cookies(options, cookie_source):
+    """Add validated browser/file cookie sources to preview options."""
+    if not isinstance(cookie_source, dict):
+        return
+    apply_cookie_options(
+        options,
+        cookie_source.get("cookies_browser", "none"),
+        cookie_source.get("cookies_file", ""),
+    )
+
+
+def _extract_single_info(url, cookie_source=None):
     """Extract metadata for one video, ignoring any playlist on the URL."""
     options = {
         "quiet": True,
@@ -614,11 +776,11 @@ def _extract_single_info(url):
         "socket_timeout": PREVIEW_SOCKET_TIMEOUT_SECONDS,
         "logger": _preview_logger(),
     }
-    with yt_dlp.YoutubeDL(options) as youtube_downloader:
-        return youtube_downloader.extract_info(url, download=False)
+    _apply_preview_cookies(options, cookie_source)
+    return _run_preview_extraction(url, options, cookie_source or {})
 
 
-def _extract_flat_playlist_info(url):
+def _extract_flat_playlist_info(url, cookie_source=None):
     """Extract flat playlist metadata without resolving every entry."""
     options = {
         "quiet": True,
@@ -630,8 +792,8 @@ def _extract_flat_playlist_info(url):
         "socket_timeout": PREVIEW_SOCKET_TIMEOUT_SECONDS,
         "logger": _preview_logger(),
     }
-    with yt_dlp.YoutubeDL(options) as youtube_downloader:
-        return youtube_downloader.extract_info(url, download=False)
+    _apply_preview_cookies(options, cookie_source)
+    return _run_preview_extraction(url, options, cookie_source or {})
 
 
 def _entry_filesize(entry):
@@ -690,20 +852,27 @@ def _build_preview_result(
     }
 
 
-def preview_url(url):
+def preview_url(url, cookie_options=None):
     """
     Return preview metadata for *url* without downloading anything.
 
-    Raises ``ValueError`` for invalid URLs or unreadable links.  A watch URL
-    that also names a playlist is previewed as its video, with a flat lookup
-    used only to count the playlist entries.
+    *cookie_options* may carry ``cookies_browser`` and ``cookies_file`` from
+    the page so auth-gated previews use the same cookie source as downloads.
+    Raises ``ValueError`` for invalid URLs, cookie sources, or unreadable
+    links.  A watch URL that also names a playlist is previewed as its video,
+    with a flat lookup used only to count the playlist entries.
     """
     validated_url = validate_url(url)
+    cookies_browser, cookies_file = validate_cookie_options(cookie_options)
+    cookie_source = {
+        "cookies_browser": cookies_browser,
+        "cookies_file": cookies_file,
+    }
     bare_playlist = is_bare_playlist_url(validated_url)
     playlist_hint = url_has_playlist_parameter(validated_url)
 
     if bare_playlist:
-        playlist_info = _extract_flat_playlist_info(validated_url)
+        playlist_info = _extract_flat_playlist_info(validated_url, cookie_source)
         if not playlist_info:
             raise ValueError(
                 "Could not read that playlist. Check the link and try again."
@@ -717,7 +886,7 @@ def preview_url(url):
             is_playlist=True,
         )
 
-    info = _extract_single_info(validated_url)
+    info = _extract_single_info(validated_url, cookie_source)
     if not info:
         raise ValueError("Could not read that link. Check the URL and try again.")
 
@@ -735,7 +904,7 @@ def preview_url(url):
     playlist_title = None
     if playlist_hint:
         try:
-            playlist_info = _extract_flat_playlist_info(validated_url)
+            playlist_info = _extract_flat_playlist_info(validated_url, cookie_source)
             if playlist_info and playlist_info.get("_type") in (
                 "playlist",
                 "multi_video",
@@ -998,7 +1167,10 @@ class DownloadQueue:
             if job.cancel_event.is_set():
                 job.status = STATUS_CANCELLED
             else:
-                errors = list(logger.error_messages)
+                errors = [
+                    friendly_cookie_error(message, job.request)
+                    for message in logger.error_messages
+                ]
                 if return_code != 0 and not errors:
                     errors.append(f"yt-dlp exited with code {return_code}")
                 job.errors = errors
@@ -1010,8 +1182,9 @@ class DownloadQueue:
             if job.cancel_event.is_set():
                 job.status = STATUS_CANCELLED
             else:
-                message = error_message(error)
-                job.errors = [message]
+                job.errors = collect_error_messages(
+                    error, logger.error_messages, job.request
+                ) or [error_message(error)]
                 job.status = STATUS_ERROR
 
         return job.title or job.request["url"]

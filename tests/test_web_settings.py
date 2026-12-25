@@ -36,6 +36,7 @@ def test_roundtrip_preserves_every_setting(tmp_path):
         "sponsorblock": True,
         "skip_downloaded": True,
         "cookies_browser": "firefox",
+        "cookies_file": r"C:\Users\home\cookies.txt",
         "speed_limit": "5 MB/s",
         "parallel_fragments": 8,
         "clip_range": "00:30-12:00",
@@ -69,6 +70,7 @@ def test_unknown_keys_and_wrong_types_are_ignored():
             "subtitles": "yes",
             "parallel_fragments": True,
             "playlist_items": 42,
+            "cookies_file": 42,
         }
     )
 
@@ -77,6 +79,7 @@ def test_unknown_keys_and_wrong_types_are_ignored():
     assert settings["subtitles"] is DEFAULT_SETTINGS["subtitles"]
     assert settings["parallel_fragments"] == DEFAULT_SETTINGS["parallel_fragments"]
     assert settings["playlist_items"] == ""
+    assert settings["cookies_file"] == ""
 
 
 @pytest.mark.parametrize(
@@ -92,6 +95,15 @@ def test_values_outside_allowed_sets_are_ignored(key, value):
     settings = normalize_settings({key: value})
 
     assert settings[key] == DEFAULT_SETTINGS[key]
+
+
+@pytest.mark.parametrize(
+    "browser", ["edge", "chrome", "brave", "firefox", "chromium", "opera", "vivaldi"]
+)
+def test_supported_cookie_browsers_survive(browser):
+    assert (
+        normalize_settings({"cookies_browser": browser})["cookies_browser"] == browser
+    )
 
 
 @pytest.mark.parametrize(

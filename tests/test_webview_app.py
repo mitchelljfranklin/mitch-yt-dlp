@@ -133,7 +133,7 @@ def isolated_api(monkeypatch, tmp_path):
 def make_fake_webview(window):
     """Build a fake ``webview`` module exposing FileDialog and window helpers."""
     module = types.ModuleType("webview")
-    module.FileDialog = SimpleNamespace(FOLDER="folder-dialog")
+    module.FileDialog = SimpleNamespace(FOLDER="folder-dialog", OPEN="open-dialog")
     module.created = {}
     module.start_calls = []
 
@@ -157,7 +157,7 @@ def make_fake_webview(window):
 # ---------------------------------------------------------------------------
 
 
-def test_web_assets_directory_contains_prototype_files():
+def test_web_assets_directory_contains_application_files():
     assets = Path(webview_app.web_assets_directory())
     index_path = Path(webview_app.index_file_path())
 
@@ -257,6 +257,7 @@ def test_save_settings_persists_valid_values(isolated_api, tmp_path):
             "sponsorblock": True,
             "skip_downloaded": True,
             "cookies_browser": "firefox",
+            "cookies_file": str(tmp_path / "cookies.txt"),
             "speed_limit": "2 MB/s",
             "parallel_fragments": 8,
             "clip_range": "00:30-12:00",
@@ -271,6 +272,7 @@ def test_save_settings_persists_valid_values(isolated_api, tmp_path):
     assert saved["format_key"] == "audio"
     assert saved["audio_codec"] == "opus"
     assert saved["playlist_items"] == "1, 3-5"
+    assert saved["cookies_file"] == str(tmp_path / "cookies.txt")
     assert saved["parallel_fragments"] == 8
     assert "unknown" not in saved
     assert api._settings["output_directory"] == str(alternate_folder)
@@ -356,16 +358,27 @@ def test_reset_settings_restores_defaults_and_keeps_folder(isolated_api, tmp_pat
 
 def test_preview_returns_preview_or_error(isolated_api, monkeypatch):
     api = isolated_api()
-    monkeypatch.setattr(
-        webview_app, "preview_url", lambda url: {"url": url, "title": "Example"}
-    )
+    captured = {}
 
-    assert api.preview("https://example.com/video") == {
+    def fake_preview(url, options=None):
+        """Record preview arguments and return fake metadata."""
+        captured["url"] = url
+        captured["options"] = options
+        return {"url": url, "title": "Example"}
+
+    monkeypatch.setattr(webview_app, "preview_url", fake_preview)
+
+    cookie_options = {"cookies_browser": "brave", "cookies_file": ""}
+    assert api.preview("https://example.com/video", cookie_options) == {
         "ok": True,
         "preview": {"url": "https://example.com/video", "title": "Example"},
     }
+    assert captured == {
+        "url": "https://example.com/video",
+        "options": cookie_options,
+    }
 
-    def failing_preview(url):
+    def failing_preview(url, options=None):
         """Raise a user-facing validation failure."""
         raise ValueError("ERROR: \x1b[0;31mCould not read that link\x1b[0m")
 
@@ -501,6 +514,65 @@ def test_choose_folder_handles_cancel_invalid_and_dialog_errors(
     window.dialog_error = RuntimeError("dialog failed")
     assert api.choose_folder() == {"ok": False, "error": "dialog failed"}
     assert api._settings["output_directory"] == str(tmp_path)
+
+
+def test_choose_cookies_file_saves_valid_export(isolated_api, monkeypatch, tmp_path):
+    api = isolated_api({"cookies_browser": "brave"})
+    cookies_path = tmp_path / "cookies.txt"
+    cookies_path.write_text(
+        "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tFALSE\t0\tsession\tvalue\n",
+        encoding="utf-8",
+    )
+    window = FakeWindow(dialog_result=[str(cookies_path)])
+    api.attach_window(window)
+    monkeypatch.setitem(sys.modules, "webview", make_fake_webview(window))
+
+    result = api.choose_cookies_file()
+
+    assert result == {"ok": True, "path": str(cookies_path)}
+    dialog_type, _directory, dialog_options = window.dialog_calls[0]
+    assert dialog_type == "open-dialog"
+    assert dialog_options["allow_multiple"] is False
+    assert dialog_options["file_types"][0] == "Cookies text files (*.txt)"
+    assert api._settings["cookies_file"] == str(cookies_path)
+    assert api._settings["cookies_browser"] == "none"
+    assert isolated_api.storage["saved"][-1]["cookies_file"] == str(cookies_path)
+
+
+def test_choose_cookies_file_handles_cancel_invalid_and_dialog_errors(
+    isolated_api, monkeypatch, tmp_path
+):
+    api = isolated_api()
+    window = FakeWindow(dialog_result=None)
+    api.attach_window(window)
+    monkeypatch.setitem(sys.modules, "webview", make_fake_webview(window))
+
+    assert api.choose_cookies_file() == {"ok": False, "cancelled": True}
+
+    window.dialog_result = (str(tmp_path / "missing.txt"),)
+    assert api.choose_cookies_file() == {
+        "ok": False,
+        "error": "That cookies file could not be used.",
+    }
+
+    bad_format = tmp_path / "cookies.json"
+    bad_format.write_text("[]", encoding="utf-8")
+    window.dialog_result = [str(bad_format)]
+    result = api.choose_cookies_file()
+    assert result["ok"] is False
+    assert "Netscape" in result["error"]
+
+    window.dialog_error = RuntimeError("dialog failed")
+    assert api.choose_cookies_file() == {"ok": False, "error": "dialog failed"}
+
+
+def test_choose_cookies_file_requires_window(isolated_api):
+    api = isolated_api()
+
+    assert api.choose_cookies_file() == {
+        "ok": False,
+        "error": "Window is not ready yet.",
+    }
 
 
 def test_open_folder_uses_windows_shell_startfile(isolated_api, monkeypatch, tmp_path):

@@ -312,13 +312,31 @@
                 <svg class="icon"><use href="#i-globe"/></svg>
                 <select id="cookiesSelect" aria-label="Cookies from browser">
                   <option value="none">None</option>
+                  <option value="brave">Brave</option>
                   <option value="edge">Microsoft Edge</option>
                   <option value="chrome">Google Chrome</option>
                   <option value="firefox">Mozilla Firefox</option>
+                  <option value="chromium">Chromium</option>
+                  <option value="opera">Opera</option>
+                  <option value="vivaldi">Vivaldi</option>
                 </select>
                 <svg class="icon chev"><use href="#i-chevron"/></svg>
               </span>
             </label>
+
+            <div class="adv-field">
+              <span class="adv-label">Cookies file <span class="opt">optional · Netscape cookies.txt</span></span>
+              <div class="cookie-file-row">
+                <span class="adv-control cookie-file">
+                  <svg class="icon"><use href="#i-archive"/></svg>
+                  <input id="cookiesFileInput" readonly placeholder="None — export cookies.txt from your browser" aria-label="Cookies file" title="Cookies file">
+                </span>
+                <button class="btn btn-soft small" id="browseCookiesBtn" type="button">Browse</button>
+                <button class="icon-button bordered" id="clearCookiesBtn" type="button" disabled aria-label="Clear cookies file" title="Clear cookies file">
+                  <svg class="icon"><use href="#i-x"/></svg>
+                </button>
+              </div>
+            </div>
 
             <div class="adv-pair">
               <label class="adv-field">
@@ -351,7 +369,7 @@
 
           <div class="adv-note" id="advNote">
             <svg class="icon"><use href="#i-shield"/></svg>
-            <span>Cookies stay on this PC — used only for private or age-gated videos.</span>
+            <span>Cookies stay on this PC. If Edge, Chrome, or Brave cannot load cookies on Windows, export a cookies.txt file and pick it here.</span>
           </div>
         </section>
       </aside>

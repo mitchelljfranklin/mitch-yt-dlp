@@ -162,6 +162,14 @@ function updateFolderDisplay() {
   node.title = path;
 }
 
+function updateCookiesFileDisplay() {
+  const path = (state.settings && state.settings.cookies_file) || "";
+  const input = byId("cookiesFileInput");
+  input.value = path;
+  input.title = path || "No cookies file selected";
+  byId("clearCookiesBtn").disabled = !path;
+}
+
 function syncSubControls() {
   const enabled = Boolean(state.settings && state.settings.subtitles);
   const controls = byId("subControls");
@@ -203,6 +211,7 @@ function applySettings(settings) {
   syncSubControls();
 
   byId("cookiesSelect").value = current.cookies_browser || "none";
+  updateCookiesFileDisplay();
   byId("speedLimitInput").value = current.speed_limit || "";
   byId("clipRangeInput").value = current.clip_range || "";
   byId("filenameTemplateInput").value = current.filename_template || "";
@@ -227,6 +236,7 @@ function collectSettings() {
     sponsorblock: Boolean(current.sponsorblock),
     skip_downloaded: Boolean(current.skip_downloaded),
     cookies_browser: current.cookies_browser || "none",
+    cookies_file: current.cookies_file || "",
     speed_limit: current.speed_limit || "",
     parallel_fragments: Number(current.parallel_fragments) || 4,
     clip_range: current.clip_range || "",
@@ -396,6 +406,14 @@ function updatePreviewEstimate() {
   node.innerHTML = parts.join('<span class="dot"> · </span>');
 }
 
+function collectPreviewOptions() {
+  const current = state.settings || {};
+  return {
+    cookies_browser: current.cookies_browser || "none",
+    cookies_file: current.cookies_file || "",
+  };
+}
+
 async function requestPreview() {
   const input = byId("urlInput");
   const url = input.value.trim();
@@ -409,7 +427,7 @@ async function requestPreview() {
   setPreviewBusy(true);
   let result = null;
   try {
-    result = await callApi("preview", url);
+    result = await callApi("preview", url, collectPreviewOptions());
   } catch (error) {
     result = { ok: false, error: errorMessage(error) };
   }
@@ -784,6 +802,35 @@ async function openOutputFolder() {
   }
 }
 
+async function chooseCookiesFile() {
+  try {
+    const result = await callApi("choose_cookies_file");
+    if (!result || result.cancelled) return;
+    if (!result.ok) {
+      toast(result.error || "Could not use that cookies file.", "danger", 6000);
+      return;
+    }
+    if (state.settings) {
+      state.settings.cookies_file = result.path;
+      state.settings.cookies_browser = "none";
+      byId("cookiesSelect").value = "none";
+      updateCookiesFileDisplay();
+    }
+    scheduleSave();
+    toast("Cookies file selected", "success", 2000);
+  } catch (error) {
+    toast(errorMessage(error), "danger", 6000);
+  }
+}
+
+function clearCookiesFile() {
+  if (!state.settings || !state.settings.cookies_file) return;
+  state.settings.cookies_file = "";
+  updateCookiesFileDisplay();
+  scheduleSave();
+  toast("Cookies file cleared", "info", 1800);
+}
+
 // ---------------------------------------------------------------------------
 // About / info dialog
 // ---------------------------------------------------------------------------
@@ -947,8 +994,14 @@ function bindEvents() {
 
   byId("cookiesSelect").addEventListener("change", (event) => {
     state.settings.cookies_browser = event.target.value;
+    if (state.settings.cookies_browser !== "none" && state.settings.cookies_file) {
+      state.settings.cookies_file = "";
+      updateCookiesFileDisplay();
+    }
     scheduleSave();
   });
+  byId("browseCookiesBtn").addEventListener("click", chooseCookiesFile);
+  byId("clearCookiesBtn").addEventListener("click", clearCookiesFile);
   byId("speedLimitInput").addEventListener("input", (event) => {
     state.settings.speed_limit = event.target.value;
     scheduleSave();

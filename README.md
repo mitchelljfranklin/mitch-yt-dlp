@@ -33,7 +33,7 @@
 - **Download presets** — Best quality, 1080p, 720p, or Audio only (MP3, M4A, Opus, or original audio)
 - **Playlist control** — download a whole playlist, just the video in a mixed link, or picked items like `1-5, 8, 12`
 - **Finishing touches** — English subtitles (manual + auto-generated, optional embed), embedded thumbnail, metadata + chapters, SponsorBlock cuts, and an archive for skipping videos you already downloaded
-- **Power tools** — browser cookies (Edge, Chrome, Firefox), friendly speed limits (`5 MB/s`), parallel fragments, clip ranges (`00:30-12:00`), and filename templates
+- **Power tools** — cookies from Brave, Edge, Chrome, Firefox, Chromium, Opera, or Vivaldi, a Netscape-format `cookies.txt` file option, friendly speed limits (`5 MB/s`), parallel fragments, clip ranges (`00:30-12:00`), and filename templates
 - **Live download queue** — speed, ETA, bytes, playlist progress, per-item status, Stop for cooperative cancellation, and remove for waiting or finished items
 - **Clear failure reporting** — playlists keep going, and failed items stay in the queue with yt-dlp's cleaned error message
 - **Remembers your setup** — output folder, format, toggles, advanced fields, and archive are restored on the next launch
@@ -46,6 +46,8 @@
 Grab the latest `Mitch-yt-dlp.exe` from [Releases](https://github.com/mitchelljfranklin/mitch-yt-dlp/releases) — no Python setup required.
 
 Mitch-yt-dlp uses the **Microsoft Edge WebView2 Runtime** for its window. It is included with Windows 11 and most Windows 10 installations; if it is missing, install the Evergreen Runtime from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+If YouTube asks you to confirm you are not a bot, cookies are optional. On Windows, Edge/Chrome/Brave cookies are protected by App-Bound Encryption and may fail to load directly; export a Netscape-format `cookies.txt` file from your signed-in browser (for example with the “Get cookies.txt LOCALLY” extension) and choose it under **Advanced → Cookies file**, leaving **Cookies from browser** on None. Firefox cookies can be read directly when Firefox is installed.
 
 ### Option 2: Run from source
 

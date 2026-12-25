@@ -32,6 +32,7 @@ DEFAULT_SETTINGS = {
     "sponsorblock": False,
     "skip_downloaded": False,
     "cookies_browser": "none",
+    "cookies_file": "",
     "speed_limit": "",
     "parallel_fragments": 4,
     "clip_range": "",
@@ -42,7 +43,16 @@ ALLOWED_VALUES = {
     "format_key": ("best", "1080", "720", "audio"),
     "audio_codec": ("mp3", "m4a", "opus", "original"),
     "playlist_scope": ("all", "single", "items"),
-    "cookies_browser": ("none", "edge", "chrome", "firefox"),
+    "cookies_browser": (
+        "none",
+        "edge",
+        "chrome",
+        "brave",
+        "firefox",
+        "chromium",
+        "opera",
+        "vivaldi",
+    ),
 }
 
 

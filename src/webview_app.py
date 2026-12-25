@@ -22,6 +22,7 @@ from web_downloader import (
     find_ffmpeg_location,
     is_ffmpeg_available,
     preview_url,
+    validate_cookies_file,
 )
 from web_settings import (
     DEFAULT_SETTINGS,
@@ -176,10 +177,10 @@ class WebApi:
 
     # -- Preview and downloads ---------------------------------------------
 
-    def preview(self, url):
-        """Return preview metadata for *url* without downloading it."""
+    def preview(self, url, options=None):
+        """Return preview metadata for *url* using optional cookie settings."""
         try:
-            return {"ok": True, "preview": preview_url(url)}
+            return {"ok": True, "preview": preview_url(url, options)}
         except Exception as error:
             return {"ok": False, "error": error_message(error)}
 
@@ -273,6 +274,54 @@ class WebApi:
         with self._settings_lock:
             updated = dict(self._settings)
             updated["output_directory"] = selected_path
+            self._settings = normalize_settings(updated)
+            settings = dict(self._settings)
+        persist_settings(settings)
+        return {"ok": True, "path": selected_path}
+
+    def choose_cookies_file(self):
+        """Show a file picker for a Netscape-format cookies.txt export."""
+        window = self._window
+        if window is None:
+            return {"ok": False, "error": "Window is not ready yet."}
+
+        with self._settings_lock:
+            current_file = self._settings.get("cookies_file", "")
+        start_directory = os.path.expanduser("~")
+        if current_file:
+            current_directory = os.path.dirname(current_file)
+            if current_directory and os.path.isdir(current_directory):
+                start_directory = current_directory
+        try:
+            import webview
+
+            selection = window.create_file_dialog(
+                webview.FileDialog.OPEN,
+                directory=start_directory,
+                allow_multiple=False,
+                file_types=("Cookies text files (*.txt)", "All files (*.*)"),
+            )
+        except Exception as error:
+            return {"ok": False, "error": error_message(error)}
+
+        if not selection:
+            return {"ok": False, "cancelled": True}
+        selected = selection[0] if isinstance(selection, (list, tuple)) else selection
+        try:
+            selected_path = os.fspath(selected) if selected else ""
+        except TypeError:
+            selected_path = ""
+        if not selected_path or not os.path.isfile(selected_path):
+            return {"ok": False, "error": "That cookies file could not be used."}
+        try:
+            selected_path = validate_cookies_file(selected_path)
+        except ValueError as error:
+            return {"ok": False, "error": str(error)}
+
+        with self._settings_lock:
+            updated = dict(self._settings)
+            updated["cookies_file"] = selected_path
+            updated["cookies_browser"] = "none"
             self._settings = normalize_settings(updated)
             settings = dict(self._settings)
         persist_settings(settings)

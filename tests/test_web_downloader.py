@@ -44,6 +44,7 @@ def make_payload(tmp_path, **overrides):
         "sponsorblock": False,
         "skip_downloaded": False,
         "cookies_browser": "none",
+        "cookies_file": "",
         "speed_limit": "",
         "parallel_fragments": 4,
         "clip_range": "",
@@ -61,6 +62,16 @@ def make_request(tmp_path, **overrides):
     request.pop("title", None)
     request.pop("thumbnail", None)
     return request
+
+
+def write_cookies_file(tmp_path, header="# Netscape HTTP Cookie File"):
+    """Write a minimal Netscape cookies.txt file and return its path."""
+    cookies_path = tmp_path / "cookies.txt"
+    cookies_path.write_text(
+        f"{header}\n.example.com\tTRUE\t/\tFALSE\t0\ttest_cookie\tvalue\n",
+        encoding="utf-8",
+    )
+    return cookies_path
 
 
 def make_fake_youtube_dl(download=None, progress_events=(), return_code=0):
@@ -221,6 +232,73 @@ def test_is_ffmpeg_available_falls_back_to_path(monkeypatch):
     )
 
     assert web_downloader.is_ffmpeg_available() is True
+
+
+@pytest.mark.parametrize(
+    "message, cookie_source, expected",
+    [
+        (
+            "Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271",
+            {"cookies_browser": "edge"},
+            "database is locked",
+        ),
+        (
+            "Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927",
+            {"cookies_browser": "brave"},
+            "App-Bound Encryption",
+        ),
+        (
+            "could not find chrome cookies database in C:\\Users\\home\\AppData",
+            {"cookies_browser": "chrome"},
+            "Could not find Google Chrome cookies",
+        ),
+        (
+            "failed to load cookies",
+            {"cookies_browser": "none", "cookies_file": r"C:\cookies.txt"},
+            "selected cookies file",
+        ),
+        (
+            "failed to load cookies",
+            {"cookies_browser": "brave", "cookies_file": r"C:\cookies.txt"},
+            "selected cookies file",
+        ),
+        (
+            "failed to load cookies",
+            {"cookies_browser": "brave"},
+            "Could not load cookies from Brave",
+        ),
+        ("Video unavailable", {"cookies_browser": "none"}, "Video unavailable"),
+    ],
+)
+def test_friendly_cookie_error_translates_known_failures(
+    message, cookie_source, expected
+):
+    friendly = web_downloader.friendly_cookie_error(message, cookie_source)
+
+    assert expected in friendly
+
+
+def test_collect_error_messages_prefers_logged_cookie_detail_over_generic():
+    messages = web_downloader.collect_error_messages(
+        RuntimeError("failed to load cookies"),
+        [
+            "Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927"
+        ],
+        {"cookies_browser": "brave", "cookies_file": ""},
+    )
+
+    assert len(messages) == 1
+    assert "App-Bound Encryption" in messages[0]
+    assert "failed to load cookies" not in messages[0]
+
+
+def test_collect_error_messages_keeps_plain_errors():
+    assert web_downloader.collect_error_messages(
+        RuntimeError("network down"), [], {"cookies_browser": "none"}
+    ) == ["network down"]
+    assert web_downloader.collect_error_messages(
+        None, ["ERROR: Video unavailable"], {"cookies_browser": "none"}
+    ) == ["Video unavailable"]
 
 
 # ---------------------------------------------------------------------------
@@ -516,6 +594,74 @@ def test_validate_job_request_rejects_non_dict(patched_engine):
         validate_job_request(["not", "a", "dict"])
 
 
+def test_validate_cookies_browser_accepts_supported_values():
+    for browser in (
+        "none",
+        "brave",
+        "edge",
+        "chrome",
+        "firefox",
+        "chromium",
+        "opera",
+        "vivaldi",
+    ):
+        assert web_downloader.validate_cookies_browser(browser) == browser
+
+    with pytest.raises(ValueError, match="valid browser"):
+        web_downloader.validate_cookies_browser("safari")
+
+
+@pytest.mark.parametrize(
+    "header", ["# Netscape HTTP Cookie File", "# HTTP Cookie File"]
+)
+def test_validate_cookies_file_accepts_netscape_headers(tmp_path, header):
+    cookies_path = write_cookies_file(tmp_path, header)
+
+    assert web_downloader.validate_cookies_file(str(cookies_path)) == str(cookies_path)
+
+
+def test_validate_cookies_file_blank_missing_and_wrong_format(tmp_path):
+    assert web_downloader.validate_cookies_file("") == ""
+    assert web_downloader.validate_cookies_file(None) == ""
+
+    missing_path = tmp_path / "missing.txt"
+    with pytest.raises(ValueError, match="not found"):
+        web_downloader.validate_cookies_file(str(missing_path))
+
+    bad_path = tmp_path / "cookies.json"
+    bad_path.write_text('[{"name": "session", "value": "secret"}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="Netscape"):
+        web_downloader.validate_cookies_file(str(bad_path))
+
+
+def test_validate_job_request_includes_cookies_file_and_brave_browser(
+    tmp_path, patched_engine
+):
+    cookies_path = write_cookies_file(tmp_path)
+
+    request = validate_job_request(
+        make_payload(
+            tmp_path,
+            cookies_browser="brave",
+            cookies_file=str(cookies_path),
+        )
+    )
+
+    assert request["cookies_browser"] == "brave"
+    assert request["cookies_file"] == str(cookies_path)
+
+
+def test_validate_job_request_rejects_bad_cookies_files(tmp_path, patched_engine):
+    missing_path = tmp_path / "missing.txt"
+    with pytest.raises(ValueError, match="not found"):
+        validate_job_request(make_payload(tmp_path, cookies_file=str(missing_path)))
+
+    bad_path = tmp_path / "bad.txt"
+    bad_path.write_text("not a cookies file", encoding="utf-8")
+    with pytest.raises(ValueError, match="Netscape"):
+        validate_job_request(make_payload(tmp_path, cookies_file=str(bad_path)))
+
+
 # ---------------------------------------------------------------------------
 # yt-dlp option building
 # ---------------------------------------------------------------------------
@@ -785,6 +931,32 @@ def test_build_download_options_skip_downloaded_uses_archive_helper(
     assert options["download_archive"] == str(tmp_path / "archive.txt")
 
 
+def test_build_download_options_cookies_file_takes_precedence_over_browser(tmp_path):
+    cookies_path = write_cookies_file(tmp_path)
+    request = make_request(
+        tmp_path, cookies_browser="brave", cookies_file=str(cookies_path)
+    )
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["cookiefile"] == str(cookies_path)
+    assert "cookiesfrombrowser" not in options
+
+
+def test_build_download_options_cookies_file_without_browser(tmp_path):
+    cookies_path = write_cookies_file(tmp_path)
+    request = make_request(tmp_path, cookies_file=str(cookies_path))
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert "cookiesfrombrowser" not in options
+    assert options["cookiefile"] == str(cookies_path)
+
+
 # ---------------------------------------------------------------------------
 # Preview extraction
 # ---------------------------------------------------------------------------
@@ -794,7 +966,7 @@ def test_preview_uses_single_video_extractor(monkeypatch):
     single_calls = []
     playlist_calls = []
 
-    def fake_single(url):
+    def fake_single(url, cookie_source=None):
         """Record and return fake single-video metadata."""
         single_calls.append(url)
         return {
@@ -807,7 +979,7 @@ def test_preview_uses_single_video_extractor(monkeypatch):
             "filesize_approx": 2048,
         }
 
-    def fake_playlist(url):
+    def fake_playlist(url, cookie_source=None):
         """Record and return fake playlist metadata."""
         playlist_calls.append(url)
         return {}
@@ -837,7 +1009,7 @@ def test_preview_falls_back_to_thumbnail_list(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_single_info",
-        lambda url: {
+        lambda url, cookie_source=None: {
             "title": "Video",
             "thumbnails": [
                 {"url": "https://img.example/low.jpg"},
@@ -863,12 +1035,12 @@ def test_preview_playlist_hint_counts_entries(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_single_info",
-        lambda url: {"title": "Video in playlist", "id": "abc"},
+        lambda url, cookie_source=None: {"title": "Video in playlist", "id": "abc"},
     )
     monkeypatch.setattr(
         web_downloader,
         "_extract_flat_playlist_info",
-        lambda url: {
+        lambda url, cookie_source=None: {
             "_type": "playlist",
             "title": "My playlist",
             "entries": [{"id": "1"}, {"id": "2"}, {"id": "3"}],
@@ -887,7 +1059,7 @@ def test_preview_playlist_hint_counts_entries(monkeypatch):
 def test_preview_bare_playlist_uses_flat_lookup(monkeypatch):
     single_calls = []
 
-    def fake_single(url):
+    def fake_single(url, cookie_source=None):
         """Fail if a bare playlist is sent to the single-video extractor."""
         single_calls.append(url)
         raise AssertionError("single extractor should not be used")
@@ -896,7 +1068,7 @@ def test_preview_bare_playlist_uses_flat_lookup(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_flat_playlist_info",
-        lambda url: {
+        lambda url, cookie_source=None: {
             "_type": "playlist",
             "title": "Playlist title",
             "entries": [
@@ -921,7 +1093,7 @@ def test_preview_bare_playlist_without_entries_reports_no_count(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_flat_playlist_info",
-        lambda url: {"_type": "playlist", "title": "Empty"},
+        lambda url, cookie_source=None: {"_type": "playlist", "title": "Empty"},
     )
 
     preview = preview_url("https://www.youtube.com/playlist?list=PL123")
@@ -934,10 +1106,10 @@ def test_preview_survives_failed_playlist_hint_lookup(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_single_info",
-        lambda url: {"title": "Video in playlist", "id": "abc"},
+        lambda url, cookie_source=None: {"title": "Video in playlist", "id": "abc"},
     )
 
-    def failing_playlist(url):
+    def failing_playlist(url, cookie_source=None):
         """Simulate a playlist lookup failure for the hint lookup."""
         raise RuntimeError("playlist unavailable")
 
@@ -954,7 +1126,7 @@ def test_preview_treats_extracted_playlist_type_as_playlist(monkeypatch):
     monkeypatch.setattr(
         web_downloader,
         "_extract_single_info",
-        lambda url: {
+        lambda url, cookie_source=None: {
             "_type": "playlist",
             "title": "Full playlist",
             "entries": [{"title": "One"}, {"title": "Two"}],
@@ -968,17 +1140,129 @@ def test_preview_treats_extracted_playlist_type_as_playlist(monkeypatch):
 
 
 def test_preview_rejects_unreadable_links(monkeypatch):
-    monkeypatch.setattr(web_downloader, "_extract_single_info", lambda url: None)
+    monkeypatch.setattr(
+        web_downloader, "_extract_single_info", lambda url, cookie_source=None: None
+    )
 
     with pytest.raises(ValueError, match="Could not read that link"):
         preview_url("https://example.com/video")
 
-    monkeypatch.setattr(web_downloader, "_extract_flat_playlist_info", lambda url: None)
+    monkeypatch.setattr(
+        web_downloader,
+        "_extract_flat_playlist_info",
+        lambda url, cookie_source=None: None,
+    )
     with pytest.raises(ValueError, match="Could not read that playlist"):
         preview_url("https://www.youtube.com/playlist?list=PL123")
 
     with pytest.raises(ValueError, match="http"):
         preview_url("not a url")
+
+
+def test_preview_passes_cookie_options_to_extractor(tmp_path, monkeypatch):
+    cookies_path = write_cookies_file(tmp_path)
+    captured = {}
+
+    def fake_single(url, cookie_source=None):
+        """Capture the normalized cookie source passed to the extractor."""
+        captured["cookie_source"] = cookie_source
+        return {"title": "Authenticated video"}
+
+    monkeypatch.setattr(web_downloader, "_extract_single_info", fake_single)
+
+    preview = preview_url(
+        "https://example.com/video",
+        {"cookies_browser": "brave", "cookies_file": str(cookies_path)},
+    )
+
+    assert preview["title"] == "Authenticated video"
+    assert captured["cookie_source"] == {
+        "cookies_browser": "brave",
+        "cookies_file": str(cookies_path),
+    }
+
+
+def test_preview_rejects_invalid_cookie_options(tmp_path, monkeypatch):
+    called = []
+    monkeypatch.setattr(
+        web_downloader,
+        "_extract_single_info",
+        lambda url, cookie_source=None: called.append(url),
+    )
+
+    with pytest.raises(ValueError, match="valid browser"):
+        preview_url("https://example.com/video", {"cookies_browser": "safari"})
+
+    with pytest.raises(ValueError, match="not found"):
+        preview_url(
+            "https://example.com/video",
+            {"cookies_file": str(tmp_path / "missing.txt")},
+        )
+
+    bad_path = tmp_path / "cookies.json"
+    bad_path.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="Netscape"):
+        preview_url("https://example.com/video", {"cookies_file": str(bad_path)})
+
+    assert called == []
+
+
+def test_preview_adds_cookiefile_option_to_ytdl(tmp_path, monkeypatch):
+    cookies_path = write_cookies_file(tmp_path)
+    holder = {}
+
+    class CapturingYoutubeDL:
+        def __init__(self, options):
+            holder["options"] = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            return {"title": "Cookie preview"}
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", CapturingYoutubeDL)
+
+    preview = preview_url(
+        "https://example.com/video",
+        {"cookies_browser": "brave", "cookies_file": str(cookies_path)},
+    )
+
+    assert preview["title"] == "Cookie preview"
+    assert holder["options"]["cookiefile"] == str(cookies_path)
+    assert "cookiesfrombrowser" not in holder["options"]
+
+
+def test_preview_maps_decryption_failure_to_actionable_error(monkeypatch):
+    holder = {}
+
+    class FailingCookieYoutubeDL:
+        def __init__(self, options):
+            holder["options"] = options
+            options["logger"].error(
+                "Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927"
+            )
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            raise yt_dlp.cookies.CookieLoadError("failed to load cookies")
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", FailingCookieYoutubeDL)
+
+    with pytest.raises(ValueError, match="App-Bound Encryption") as error_info:
+        preview_url("https://example.com/video", {"cookies_browser": "brave"})
+
+    assert "cookies.txt" in str(error_info.value)
+    assert "failed to load cookies" not in str(error_info.value)
+    assert holder["options"]["cookiesfrombrowser"] == ("brave",)
 
 
 # ---------------------------------------------------------------------------
@@ -1149,6 +1433,64 @@ def test_queue_reports_unexpected_exception(tmp_path, patched_engine, monkeypatc
             and "network exploded" in event.get("message", "")
         )
     )
+
+
+def test_queue_maps_cookie_decryption_failure_to_guidance(
+    tmp_path, patched_engine, monkeypatch
+):
+    def download(options, urls, holder):
+        """Simulate yt-dlp failing to decrypt App-Bound encrypted cookies."""
+        options["logger"].error(
+            "Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927"
+        )
+        raise yt_dlp.cookies.CookieLoadError("failed to load cookies")
+
+    fake_youtube_dl, _holder = make_fake_youtube_dl(download=download)
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", fake_youtube_dl)
+    collector = EventCollector()
+    queue = DownloadQueue(on_event=collector)
+
+    job_id = queue.add_job(
+        make_payload(tmp_path, cookies_browser="brave", title="Brave download")
+    )
+
+    snapshot = wait_for_job_status(collector, job_id, STATUS_ERROR)
+    job = next(candidate for candidate in snapshot["jobs"] if candidate["id"] == job_id)
+    assert len(job["errors"]) == 1
+    assert "App-Bound Encryption" in job["errors"][0]
+    assert "cookies.txt" in job["errors"][0]
+    notice = collector.wait_for(lambda event: event.get("type") == "notice")
+    assert notice["level"] == "danger"
+    assert "App-Bound Encryption" in notice["message"]
+
+
+def test_queue_maps_locked_cookie_database_to_guidance(
+    tmp_path, patched_engine, monkeypatch
+):
+    locked_message = (
+        "Could not copy Chrome cookie database. "
+        "See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info"
+    )
+
+    def download(options, urls, holder):
+        """Simulate an open Edge browser locking its cookie database."""
+        options["logger"].error(locked_message)
+        raise yt_dlp.utils.DownloadError(locked_message)
+
+    fake_youtube_dl, _holder = make_fake_youtube_dl(download=download)
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", fake_youtube_dl)
+    collector = EventCollector()
+    queue = DownloadQueue(on_event=collector)
+
+    job_id = queue.add_job(
+        make_payload(tmp_path, cookies_browser="edge", title="Edge download")
+    )
+
+    snapshot = wait_for_job_status(collector, job_id, STATUS_ERROR)
+    job = next(candidate for candidate in snapshot["jobs"] if candidate["id"] == job_id)
+    assert len(job["errors"]) == 1
+    assert "database is locked" in job["errors"][0]
+    assert "Close Microsoft Edge" in job["errors"][0]
 
 
 def test_queue_download_cancelled_exception_is_cancelled(
