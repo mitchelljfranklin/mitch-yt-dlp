@@ -8,6 +8,7 @@ needs only one engine module.
 """
 
 import functools
+import ntpath
 import os
 import re
 import shutil
@@ -31,8 +32,15 @@ from web_settings import (
 # Engine identity and bundled tools
 YT_DLP_VERSION = yt_dlp.version.__version__
 FFMPEG_BUNDLE_DIRECTORY = "bin"
+DENO_BUNDLE_DIRECTORY = "deno"
+DENO_EXECUTABLE_NAME = "deno.exe"
 AUDIO_ONLY_FORMAT = "bestaudio/best"
 COMPLETE_PERCENT = 100
+JOB_ID_LENGTH = 10
+DEFAULT_TEXT_LIMIT = 300
+NOTICE_MESSAGE_LIMIT = 400
+THUMBNAIL_URL_LIMIT = 1000
+ERROR_MESSAGE_LIMIT = 500
 
 ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
 ERROR_MESSAGE_PREFIX = "ERROR:"
@@ -41,9 +49,10 @@ ERROR_MESSAGE_PREFIX = "ERROR:"
 # that carry the single video to prefer when both are present.
 PLAYLIST_QUERY_PARAMETERS = ("list", "playlist", "playlist_id")
 VIDEO_QUERY_PARAMETERS = ("v",)
-# Hosts that put the video id in the path, so a ``list`` parameter alone does
-# not mean the link is a playlist.
+# Hosts/paths that put the video id in the path, so a ``list`` parameter alone
+# does not mean the link is a playlist.
 VIDEO_PATH_HOSTS = ("youtu.be", "www.youtu.be")
+YOUTUBE_VIDEO_PATH_PREFIXES = ("shorts", "embed", "live", "v")
 
 # Queue job lifecycle states
 STATUS_QUEUED = "queued"
@@ -63,7 +72,6 @@ EVENT_PROGRESS = "progress"
 EVENT_NOTICE = "notice"
 
 NOTICE_SUCCESS = "success"
-NOTICE_WARNING = "warning"
 NOTICE_DANGER = "danger"
 NOTICE_INFO = "info"
 
@@ -149,7 +157,6 @@ CLIP_SEPARATOR_PATTERN = re.compile(r"\s*(?:-|–|—|\bto\b)\s*", re.IGNORECASE
 RATE_UNITS = "KMGTPEZY"
 PROGRESS_EMIT_INTERVAL_SECONDS = 0.15
 PREVIEW_SOCKET_TIMEOUT_SECONDS = 15
-ERROR_MESSAGE_LIMIT = 500
 
 
 # ---------------------------------------------------------------------------
@@ -186,8 +193,36 @@ def find_ffmpeg_location():
 
 
 def is_ffmpeg_available():
-    """Return ``True`` when FFmpeg is bundled or available on ``PATH``."""
-    return find_ffmpeg_location() is not None or shutil.which("ffmpeg") is not None
+    """Return ``True`` when FFmpeg and FFprobe are bundled or on ``PATH``."""
+    if find_ffmpeg_location() is not None:
+        return True
+    return shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
+
+
+def find_deno_runtime():
+    """Return the path to a usable Deno executable, or ``None``."""
+    bundled_deno = resolve_bundled_path(
+        os.path.join(DENO_BUNDLE_DIRECTORY, DENO_EXECUTABLE_NAME)
+    )
+    if os.path.isfile(bundled_deno):
+        return bundled_deno
+    try:
+        from deno import find_deno_bin
+
+        deno_path = find_deno_bin()
+        if deno_path and os.path.isfile(deno_path):
+            return deno_path
+    except Exception:
+        pass
+    return shutil.which("deno")
+
+
+def apply_js_runtime_options(options):
+    """Point yt-dlp at the bundled or installed Deno JavaScript runtime."""
+    deno_path = find_deno_runtime()
+    if deno_path:
+        options["js_runtimes"] = {"deno": {"path": deno_path}}
+    return deno_path
 
 
 def clean_error_message(message):
@@ -210,17 +245,28 @@ def is_bare_playlist_url(url):
     left to yt-dlp.
     """
     parsed_url = urlparse(url)
-    query_parameters = parse_qs(parsed_url.query)
+    query_parameters = parse_qs(parsed_url.query, keep_blank_values=True)
+    host = parsed_url.netloc.lower()
 
     if not any(name in query_parameters for name in PLAYLIST_QUERY_PARAMETERS):
         return False
     if any(name in query_parameters for name in VIDEO_QUERY_PARAMETERS):
         return False
-    if (
-        parsed_url.netloc.lower() in VIDEO_PATH_HOSTS
-        and parsed_url.path.strip("/") != ""
-    ):
+
+    path_segments = [segment for segment in parsed_url.path.split("/") if segment]
+    if host in VIDEO_PATH_HOSTS and path_segments:
         return False
+    if (
+        host == "youtube.com"
+        or host.endswith(".youtube.com")
+        or host == "youtube-nocookie.com"
+        or host.endswith(".youtube-nocookie.com")
+    ):
+        if (
+            len(path_segments) >= 2
+            and path_segments[0].lower() in YOUTUBE_VIDEO_PATH_PREFIXES
+        ):
+            return False
 
     return True
 
@@ -476,18 +522,36 @@ def collect_error_messages(error, logger_messages, cookie_source):
 
 def url_has_playlist_parameter(url):
     """Return ``True`` when *url* carries a playlist-style query parameter."""
-    query_parameters = parse_qs(urlparse(url).query)
+    query_parameters = parse_qs(urlparse(url).query, keep_blank_values=True)
     return any(name in query_parameters for name in PLAYLIST_QUERY_PARAMETERS)
 
 
 def validate_playlist_items(items):
-    """Return stripped playlist item specs or raise ``ValueError``."""
+    """
+    Return compact playlist item specs (for example ``1-5,8``).
+
+    Spaces around commas and dashes are accepted for readability and removed
+    because yt-dlp's playlist item parser does not allow them.  Raises
+    ``ValueError`` for malformed lists, zero indices, or reversed ranges.
+    """
     text = str(items or "").strip()
     if not text:
         raise ValueError("Enter playlist items like 1-5, 8.")
     if PLAYLIST_ITEMS_PATTERN.fullmatch(text) is None:
         raise ValueError("Use numbers and ranges like 1-5, 8, 12.")
-    return text
+    normalized = WHITESPACE_PATTERN.sub("", text)
+    for part in normalized.split(","):
+        if "-" in part:
+            start_text, end_text = part.split("-", 1)
+            start_index = int(start_text)
+            end_index = int(end_text)
+            if start_index < 1 or end_index < start_index:
+                raise ValueError(
+                    "Playlist ranges must start at 1 and end at or after they start."
+                )
+        elif int(part) < 1:
+            raise ValueError("Playlist items must be numbered from 1.")
+    return normalized
 
 
 def normalize_parallel_fragments(value):
@@ -511,7 +575,11 @@ def validate_filename_template(template):
     text = str(template or "").strip()
     if not text:
         return DEFAULT_FILENAME_TEMPLATE
-    if os.path.isabs(text) or text.startswith(("/", "\\")):
+    if (
+        os.path.isabs(text)
+        or text.startswith(("/", "\\"))
+        or ntpath.splitdrive(text)[0]
+    ):
         raise ValueError("Filename template cannot be an absolute path.")
     if any(part == ".." for part in re.split(r"[\\/]", text)):
         raise ValueError("Filename template cannot leave the output folder.")
@@ -539,20 +607,35 @@ def video_format_selector(format_key, container):
     return FORMAT_SELECTORS[container].get(format_key)
 
 
+def thumbnail_embedding_supported(format_key, audio_codec, container="auto"):
+    """Return ``True`` when the output can carry an embedded thumbnail."""
+    if format_key == "audio":
+        return audio_codec != "original"
+    return container != "webm"
+
+
+def validate_switch(payload, key):
+    """Return the boolean switch *key* from *payload*, rejecting other types."""
+    value = payload.get(key, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"Invalid value for {key.replace('_', ' ')}.")
+    return value
+
+
 def requires_ffmpeg(request):
-    """Return ``True`` when the chosen request needs FFmpeg post-processing."""
-    if request["format_key"] == "audio" and request["audio_codec"] != "original":
+    """Return ``True`` when the chosen request needs FFmpeg."""
+    format_key = request["format_key"]
+    audio_codec = request["audio_codec"]
+    if format_key != "audio":
+        # Best/size-limited video presets merge separate streams and every
+        # container choice can need remuxing, so video downloads require FFmpeg.
         return True
-    if request["format_key"] != "audio" and request.get("container", "auto") != "auto":
+    if audio_codec != "original":
         return True
-    if request["embed_thumbnail"] or request["embed_metadata"]:
+    if request["embed_metadata"] or request["sponsorblock"] or request["clip_range"]:
         return True
-    if request["sponsorblock"] or request["clip_range"]:
-        return True
-    if (
-        request["subtitles"]
-        and request["subtitle_embed"]
-        and request["format_key"] != "audio"
+    if request["embed_thumbnail"] and thumbnail_embedding_supported(
+        format_key, audio_codec, request.get("container", "auto")
     ):
         return True
     return False
@@ -575,17 +658,17 @@ def validate_job_request(payload):
     if not os.path.isdir(output_directory):
         raise ValueError("The output folder does not exist.")
 
-    format_key = str(payload.get("format_key") or "best")
+    format_key = str(payload.get("format_key") or "best").strip().lower()
     if format_key not in FORMAT_KEYS:
         raise ValueError("Choose a valid download format.")
 
     container = validate_container(payload.get("container"))
 
-    audio_codec = str(payload.get("audio_codec") or "mp3")
+    audio_codec = str(payload.get("audio_codec") or "mp3").strip().lower()
     if audio_codec not in AUDIO_CODECS:
         raise ValueError("Choose a valid audio format.")
 
-    playlist_scope = str(payload.get("playlist_scope") or "all")
+    playlist_scope = str(payload.get("playlist_scope") or "all").strip().lower()
     if playlist_scope not in PLAYLIST_SCOPES:
         raise ValueError("Choose a valid playlist scope.")
     if playlist_scope == "single" and is_bare_playlist_url(url):
@@ -616,13 +699,13 @@ def validate_job_request(payload):
         "audio_codec": audio_codec,
         "playlist_scope": playlist_scope,
         "playlist_items": playlist_items,
-        "subtitles": bool(payload.get("subtitles")),
-        "subtitle_auto": bool(payload.get("subtitle_auto")),
-        "subtitle_embed": bool(payload.get("subtitle_embed")),
-        "embed_thumbnail": bool(payload.get("embed_thumbnail")),
-        "embed_metadata": bool(payload.get("embed_metadata")),
-        "sponsorblock": bool(payload.get("sponsorblock")),
-        "skip_downloaded": bool(payload.get("skip_downloaded")),
+        "subtitles": validate_switch(payload, "subtitles"),
+        "subtitle_auto": validate_switch(payload, "subtitle_auto"),
+        "subtitle_embed": validate_switch(payload, "subtitle_embed"),
+        "embed_thumbnail": validate_switch(payload, "embed_thumbnail"),
+        "embed_metadata": validate_switch(payload, "embed_metadata"),
+        "sponsorblock": validate_switch(payload, "sponsorblock"),
+        "skip_downloaded": validate_switch(payload, "skip_downloaded"),
         "cookies_browser": cookies_browser,
         "cookies_file": cookies_file,
         "speed_limit": speed_limit,
@@ -636,6 +719,10 @@ def validate_job_request(payload):
     }
 
     if requires_ffmpeg(request) and not is_ffmpeg_available():
+        if getattr(sys, "_MEIPASS", False):
+            raise ValueError(
+                "FFmpeg is missing from this build. Reinstall Mitch-yt-dlp."
+            )
         raise ValueError("FFmpeg not found. Run setup_ffmpeg.py or install FFmpeg.")
 
     return request
@@ -660,10 +747,9 @@ def build_download_options(
     and *archive_path* are injectable for tests; otherwise bundled FFmpeg and
     the per-user archive path are resolved automatically.
     """
+    escaped_output_directory = request["output_directory"].replace("%", "%%")
     options = {
-        "outtmpl": os.path.join(
-            request["output_directory"], request["filename_template"]
-        ),
+        "outtmpl": os.path.join(escaped_output_directory, request["filename_template"]),
         "progress_hooks": [progress_callback] if progress_callback else [],
         "logger": logger,
         "quiet": True,
@@ -672,6 +758,7 @@ def build_download_options(
         "noplaylist": request["playlist_scope"] == "single",
         "extract_flat": False,
     }
+    apply_js_runtime_options(options)
 
     if request["playlist_scope"] == "items":
         options["playlist_items"] = request["playlist_items"]
@@ -702,6 +789,16 @@ def build_download_options(
                 {
                     "key": "FFmpegVideoRemuxer",
                     "preferedformat": container,
+                }
+            )
+        elif request["embed_thumbnail"]:
+            # yt-dlp only switches merged WebM output to MKV before embedding a
+            # thumbnail.  Add an explicit webm->mkv remux so single-format WebM
+            # downloads with a thumbnail do not fail in EmbedThumbnailPP.
+            postprocessors.append(
+                {
+                    "key": "FFmpegVideoRemuxer",
+                    "preferedformat": "webm>mkv",
                 }
             )
 
@@ -749,10 +846,7 @@ def build_download_options(
     if request["embed_thumbnail"]:
         # WebM cannot carry an embedded thumbnail, and "original audio" may
         # land in a container that cannot hold cover art either.
-        thumbnail_supported = (
-            audio_codec != "original" if format_key == "audio" else container != "webm"
-        )
-        if thumbnail_supported:
+        if thumbnail_embedding_supported(format_key, audio_codec, container):
             options["writethumbnail"] = True
             postprocessors.append({"key": "EmbedThumbnail"})
 
@@ -760,10 +854,15 @@ def build_download_options(
         options["postprocessors"] = postprocessors
 
     if request["skip_downloaded"]:
-        download_archive = archive_path or archive_file_path()
-        archive_directory = os.path.dirname(download_archive)
-        if archive_directory:
-            os.makedirs(archive_directory, exist_ok=True)
+        try:
+            download_archive = archive_path or archive_file_path()
+            archive_directory = os.path.dirname(download_archive)
+            if archive_directory:
+                os.makedirs(archive_directory, exist_ok=True)
+        except OSError as error:
+            raise ValueError(
+                f"Could not prepare the download archive: {error}"
+            ) from error
         options["download_archive"] = download_archive
 
     apply_cookie_options(
@@ -798,16 +897,30 @@ def build_download_options(
 # ---------------------------------------------------------------------------
 
 
+def _normalize_thumbnail_url(value):
+    """Return an http(s) thumbnail URL, resolving protocol-relative URLs."""
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip()
+    if candidate.startswith("//"):
+        candidate = f"https:{candidate}"
+    parsed_url = urlparse(candidate)
+    if parsed_url.scheme in ("http", "https") and parsed_url.netloc:
+        return candidate
+    return ""
+
+
 def _thumbnail_url(info):
-    """Pick the best thumbnail URL from a yt-dlp info dictionary."""
-    thumbnail = info.get("thumbnail")
-    if isinstance(thumbnail, str) and thumbnail:
+    """Pick the best http(s) thumbnail URL from a yt-dlp info dictionary."""
+    thumbnail = _normalize_thumbnail_url(info.get("thumbnail"))
+    if thumbnail:
         return thumbnail
     thumbnails = info.get("thumbnails") or []
     for candidate in reversed(thumbnails):
         candidate_url = candidate.get("url") if isinstance(candidate, dict) else None
-        if isinstance(candidate_url, str) and candidate_url:
-            return candidate_url
+        normalized_url = _normalize_thumbnail_url(candidate_url)
+        if normalized_url:
+            return normalized_url
     return ""
 
 
@@ -845,11 +958,11 @@ def _preview_logger():
 
 
 def _run_preview_extraction(url, options, cookie_source):
-    """Run preview extraction, turning cookie failures into clear ValueErrors."""
+    """Run preview extraction, surfacing yt-dlp's logged errors to the UI."""
     logger = options["logger"]
     try:
         with yt_dlp.YoutubeDL(options) as youtube_downloader:
-            return youtube_downloader.extract_info(url, download=False)
+            info = youtube_downloader.extract_info(url, download=False)
     except Exception as error:
         combined = f"{error} {' '.join(logger.error_messages)}".lower()
         if "cookie" in combined or "dpapi" in combined:
@@ -857,7 +970,17 @@ def _run_preview_extraction(url, options, cookie_source):
                 error, logger.error_messages, cookie_source
             )
             raise ValueError(" ".join(messages)) from error
+        if logger.error_messages:
+            messages = collect_error_messages(
+                error, logger.error_messages, cookie_source
+            )
+            raise ValueError(" ".join(messages)) from error
         raise
+    if info is None and logger.error_messages:
+        messages = collect_error_messages(None, logger.error_messages, cookie_source)
+        if messages:
+            raise ValueError(" ".join(messages))
+    return info
 
 
 def _apply_preview_cookies(options, cookie_source):
@@ -882,6 +1005,7 @@ def _extract_single_info(url, cookie_source=None):
         "logger": _preview_logger(),
     }
     _apply_preview_cookies(options, cookie_source)
+    apply_js_runtime_options(options)
     return _run_preview_extraction(url, options, cookie_source or {})
 
 
@@ -898,6 +1022,7 @@ def _extract_flat_playlist_info(url, cookie_source=None):
         "logger": _preview_logger(),
     }
     _apply_preview_cookies(options, cookie_source)
+    apply_js_runtime_options(options)
     return _run_preview_extraction(url, options, cookie_source or {})
 
 
@@ -963,9 +1088,10 @@ def preview_url(url, cookie_options=None):
 
     *cookie_options* may carry ``cookies_browser`` and ``cookies_file`` from
     the page so auth-gated previews use the same cookie source as downloads.
-    Raises ``ValueError`` for invalid URLs, cookie sources, or unreadable
-    links.  A watch URL that also names a playlist is previewed as its video,
-    with a flat lookup used only to count the playlist entries.
+    Raises ``ValueError`` for invalid URLs or cookie sources and for link
+    failures logged by yt-dlp; other engine exceptions propagate to the bridge,
+    which cleans them for display.  A watch URL that also names a playlist is
+    previewed as its video, with a flat lookup used only to count entries.
     """
     validated_url = validate_url(url)
     cookies_browser, cookies_file = validate_cookie_options(cookie_options)
@@ -1044,7 +1170,7 @@ def describe_request(request):
     return f"Video · {FORMAT_LABELS[format_key]}"
 
 
-def _clean_short_text(value, limit=300):
+def _clean_short_text(value, limit=DEFAULT_TEXT_LIMIT):
     """Return a stripped string capped to *limit* characters."""
     text = str(value or "").strip()
     if len(text) > limit:
@@ -1119,15 +1245,14 @@ class DownloadQueue:
         """Validate *payload*, append a job, and start the worker if idle."""
         request = validate_job_request(payload)
         title = _clean_short_text(payload.get("title"))
-        thumbnail = _clean_short_text(payload.get("thumbnail"), 1000)
+        thumbnail = _clean_short_text(payload.get("thumbnail"), THUMBNAIL_URL_LIMIT)
         job = DownloadJob(
-            job_id=uuid.uuid4().hex[:10],
+            job_id=uuid.uuid4().hex[:JOB_ID_LENGTH],
             request=request,
             title=title,
             thumbnail=thumbnail,
         )
 
-        thread_to_start = None
         with self._lock:
             self._jobs.append(job)
             if self._worker_thread is None or not self._worker_thread.is_alive():
@@ -1136,11 +1261,11 @@ class DownloadQueue:
                     name="webview-download-queue",
                     daemon=True,
                 )
-                thread_to_start = self._worker_thread
+                # Start while holding the lock so concurrent bridge calls cannot
+                # both observe an unstarted thread and spawn two workers.
+                self._worker_thread.start()
 
         self._emit_queue()
-        if thread_to_start is not None:
-            thread_to_start.start()
         return job.job_id
 
     def remove_job(self, job_id):
@@ -1227,7 +1352,13 @@ class DownloadQueue:
                 self._active_job = job
 
             self._emit_queue()
-            job_title = self._run_job(job)
+            try:
+                job_title = self._run_job(job)
+            except Exception as error:
+                with self._lock:
+                    job.errors = [error_message(error)]
+                    job.status = STATUS_ERROR
+                    job_title = job.title or job.request["url"]
 
             with self._lock:
                 if self._active_job is job:
@@ -1254,45 +1385,50 @@ class DownloadQueue:
             message = f"Finished with {error_count} error(s): {display_title}"
             if first_error:
                 message += f" — {first_error}"
-            self._emit_notice(NOTICE_DANGER, _clean_short_text(message, 400))
+            self._emit_notice(
+                NOTICE_DANGER, _clean_short_text(message, NOTICE_MESSAGE_LIMIT)
+            )
 
     def _run_job(self, job):
         """Download one job and set its final status and errors."""
         logger = DownloadLogger()
-        options = build_download_options(
-            job.request,
-            functools.partial(self._on_progress, job),
-            logger,
-        )
-
         try:
+            options = build_download_options(
+                job.request,
+                functools.partial(self._on_progress, job),
+                logger,
+            )
             with yt_dlp.YoutubeDL(options) as youtube_downloader:
                 return_code = youtube_downloader.download([job.request["url"]])
 
-            if job.cancel_event.is_set():
-                job.status = STATUS_CANCELLED
-            else:
-                errors = [
-                    friendly_cookie_error(message, job.request)
-                    for message in logger.error_messages
-                ]
-                if return_code != 0 and not errors:
-                    errors.append(f"yt-dlp exited with code {return_code}")
-                job.errors = errors
-                job.percent = COMPLETE_PERCENT if not errors else job.percent
-                job.status = STATUS_ERROR if errors else STATUS_COMPLETED
+            with self._lock:
+                if job.cancel_event.is_set():
+                    job.status = STATUS_CANCELLED
+                else:
+                    errors = [
+                        friendly_cookie_error(message, job.request)
+                        for message in logger.error_messages
+                    ]
+                    if return_code != 0 and not errors:
+                        errors.append(f"yt-dlp exited with code {return_code}")
+                    job.errors = errors
+                    job.percent = COMPLETE_PERCENT if not errors else job.percent
+                    job.status = STATUS_ERROR if errors else STATUS_COMPLETED
         except yt_dlp.utils.DownloadCancelled:
-            job.status = STATUS_CANCELLED
-        except Exception as error:
-            if job.cancel_event.is_set():
+            with self._lock:
                 job.status = STATUS_CANCELLED
-            else:
-                job.errors = collect_error_messages(
-                    error, logger.error_messages, job.request
-                ) or [error_message(error)]
-                job.status = STATUS_ERROR
+        except Exception as error:
+            with self._lock:
+                if job.cancel_event.is_set():
+                    job.status = STATUS_CANCELLED
+                else:
+                    job.errors = collect_error_messages(
+                        error, logger.error_messages, job.request
+                    ) or [error_message(error)]
+                    job.status = STATUS_ERROR
 
-        return job.title or job.request["url"]
+        with self._lock:
+            return job.title or job.request["url"]
 
     def _on_progress(self, job, progress_data):
         """Translate yt-dlp progress callbacks into throttled bridge events."""
@@ -1301,8 +1437,9 @@ class DownloadQueue:
 
         progress_status = progress_data.get("status")
         info = progress_data.get("info_dict") or {}
-        if not job.title and info.get("title"):
-            job.title = str(info["title"])
+        with self._lock:
+            if not job.title and info.get("title"):
+                job.title = str(info["title"])
 
         if progress_status == "downloading":
             total_bytes = progress_data.get("total_bytes") or progress_data.get(
@@ -1318,10 +1455,6 @@ class DownloadQueue:
             eta = progress_data.get("eta")
 
             now = time.monotonic()
-            should_emit = (
-                now - job.last_progress_emit >= PROGRESS_EMIT_INTERVAL_SECONDS
-                or percent >= COMPLETE_PERCENT
-            )
             with self._lock:
                 job.percent = percent
                 job.downloaded_bytes = downloaded_bytes
@@ -1332,31 +1465,34 @@ class DownloadQueue:
                 job.playlist_index = info.get("playlist_index")
                 job.playlist_count = info.get("playlist_count")
                 job.phase = PHASE_DOWNLOADING
+                should_emit = (
+                    now - job.last_progress_emit >= PROGRESS_EMIT_INTERVAL_SECONDS
+                    or percent >= COMPLETE_PERCENT
+                )
+                if should_emit:
+                    job.last_progress_emit = now
+                progress_event = {
+                    "type": EVENT_PROGRESS,
+                    "job_id": job.job_id,
+                    "phase": PHASE_DOWNLOADING,
+                    "percent": round(percent, 1),
+                    "speed": speed,
+                    "eta": eta,
+                    "downloaded_bytes": downloaded_bytes,
+                    "total_bytes": total_bytes,
+                    "filename": job.filename,
+                    "playlist_index": job.playlist_index,
+                    "playlist_count": job.playlist_count,
+                    "title": job.title,
+                }
 
             if should_emit:
-                job.last_progress_emit = now
-                self._emit(
-                    {
-                        "type": EVENT_PROGRESS,
-                        "job_id": job.job_id,
-                        "phase": PHASE_DOWNLOADING,
-                        "percent": round(percent, 1),
-                        "speed": speed,
-                        "eta": eta,
-                        "downloaded_bytes": downloaded_bytes,
-                        "total_bytes": total_bytes,
-                        "filename": job.filename,
-                        "playlist_index": job.playlist_index,
-                        "playlist_count": job.playlist_count,
-                        "title": job.title,
-                    }
-                )
+                self._emit(progress_event)
         elif progress_status == "finished":
             with self._lock:
                 job.percent = COMPLETE_PERCENT
                 job.phase = PHASE_PROCESSING
-            self._emit(
-                {
+                finished_event = {
                     "type": EVENT_PROGRESS,
                     "job_id": job.job_id,
                     "phase": PHASE_PROCESSING,
@@ -1366,7 +1502,7 @@ class DownloadQueue:
                     "playlist_count": job.playlist_count,
                     "title": job.title,
                 }
-            )
+            self._emit(finished_event)
 
 
 def error_message(error):

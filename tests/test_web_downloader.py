@@ -172,6 +172,10 @@ def test_is_bare_playlist_url_detects_playlists_without_a_video(url):
     "url",
     [
         "https://www.youtube.com/watch?v=abc123&list=PL123",
+        "https://www.youtube.com/shorts/abc123?list=PL123",
+        "https://www.youtube.com/embed/abc123?list=PL123",
+        "https://www.youtube.com/live/abc123?list=PL123",
+        "https://www.youtube.com/v/abc123?list=PL123",
         "https://youtu.be/abc123?list=PL123",
         "https://www.youtube.com/watch?v=abc123",
         "https://example.com/video",
@@ -224,15 +228,50 @@ def test_find_ffmpeg_location_requires_both_binaries(tmp_path, monkeypatch):
 
 def test_is_ffmpeg_available_falls_back_to_path(monkeypatch):
     monkeypatch.setattr(web_downloader, "find_ffmpeg_location", lambda: None)
-    monkeypatch.setattr(web_downloader.shutil, "which", lambda name: None)
+    available_programs = set()
+    monkeypatch.setattr(
+        web_downloader.shutil,
+        "which",
+        lambda name: rf"C:\ffmpeg\{name}.exe" if name in available_programs else None,
+    )
 
     assert web_downloader.is_ffmpeg_available() is False
 
-    monkeypatch.setattr(
-        web_downloader.shutil, "which", lambda name: r"C:\ffmpeg\ffmpeg.exe"
-    )
+    available_programs.add("ffmpeg")
+    assert web_downloader.is_ffmpeg_available() is False
 
+    available_programs.add("ffprobe")
     assert web_downloader.is_ffmpeg_available() is True
+
+
+def test_find_deno_runtime_prefers_bundled_copy(tmp_path, monkeypatch):
+    deno_directory = tmp_path / "deno"
+    deno_directory.mkdir()
+    deno_executable = deno_directory / "deno.exe"
+    deno_executable.write_bytes(b"deno")
+    monkeypatch.setattr(web_downloader.sys, "_MEIPASS", str(tmp_path), raising=False)
+
+    assert web_downloader.find_deno_runtime() == str(deno_executable)
+
+
+def test_apply_js_runtime_options_uses_deno_path(monkeypatch):
+    monkeypatch.setattr(
+        web_downloader, "find_deno_runtime", lambda: r"C:\deno\deno.exe"
+    )
+    options = {}
+
+    web_downloader.apply_js_runtime_options(options)
+
+    assert options["js_runtimes"] == {"deno": {"path": r"C:\deno\deno.exe"}}
+
+
+def test_apply_js_runtime_options_omits_runtime_when_missing(monkeypatch):
+    monkeypatch.setattr(web_downloader, "find_deno_runtime", lambda: None)
+    options = {}
+
+    web_downloader.apply_js_runtime_options(options)
+
+    assert "js_runtimes" not in options
 
 
 @pytest.mark.parametrize(
@@ -379,13 +418,36 @@ def test_parse_clip_range_rejects_invalid_ranges(text):
         parse_clip_range(text)
 
 
-@pytest.mark.parametrize("items", ["1-5, 8, 12", "1", "1 - 3 , 5", "2,4,6"])
-def test_validate_playlist_items_accepts_numbers_and_ranges(items):
-    assert validate_playlist_items(items) == items.strip()
+@pytest.mark.parametrize(
+    "items, expected",
+    [
+        ("1-5, 8, 12", "1-5,8,12"),
+        ("1", "1"),
+        ("1 - 3 , 5", "1-3,5"),
+        ("2,4,6", "2,4,6"),
+    ],
+)
+def test_validate_playlist_items_accepts_numbers_and_ranges(items, expected):
+    assert validate_playlist_items(items) == expected
 
 
 @pytest.mark.parametrize(
-    "items", ["", "  ", "abc", "1-5,", "1,,2", "1:5", "1 - -3", "1-", "1..3"]
+    "items",
+    [
+        "",
+        "  ",
+        "abc",
+        "1-5,",
+        "1,,2",
+        "1:5",
+        "1 - -3",
+        "1-",
+        "1..3",
+        "0",
+        "0-3",
+        "5-1",
+        "1-0",
+    ],
 )
 def test_validate_playlist_items_rejects_invalid_lists(items):
     with pytest.raises(ValueError):
@@ -413,6 +475,8 @@ def test_validate_filename_template_accepts_relative_templates():
         "../%(title)s.%(ext)s",
         "a/../../b.%(ext)s",
         r"a\..\b.%(ext)s",
+        "C:foo.%(ext)s",
+        r"C:..\escape.%(ext)s",
     ],
 )
 def test_validate_filename_template_rejects_paths_outside_output(template):
@@ -466,31 +530,46 @@ def test_validate_url_rejects_other_inputs(url):
 
 
 def test_requires_ffmpeg_flags(tmp_path):
-    base = make_request(tmp_path)
-    assert requires_ffmpeg(base) is False
+    audio_base = make_request(
+        tmp_path,
+        format_key="audio",
+        audio_codec="original",
+        embed_thumbnail=False,
+        embed_metadata=False,
+        subtitles=False,
+        sponsorblock=False,
+        clip_range="",
+    )
+    assert requires_ffmpeg(audio_base) is False
 
-    cases = [
-        {"format_key": "audio", "audio_codec": "mp3"},
-        {"container": "mp4"},
-        {"container": "mkv"},
-        {"container": "webm"},
-        {"embed_thumbnail": True},
+    video_cases = [
+        make_request(tmp_path),
+        make_request(tmp_path, format_key="1080"),
+        make_request(tmp_path, format_key="720"),
+        make_request(tmp_path, container="mp4"),
+        make_request(tmp_path, container="mkv"),
+        make_request(tmp_path, container="webm"),
+    ]
+    for request in video_cases:
+        assert requires_ffmpeg(request) is True
+
+    audio_cases = [
+        {"audio_codec": "mp3"},
         {"embed_metadata": True},
         {"sponsorblock": True},
         {"clip_range": "00:30-12:00"},
-        {"subtitles": True, "subtitle_embed": True},
     ]
-    for overrides in cases:
-        assert requires_ffmpeg({**base, **overrides}) is True
+    for overrides in audio_cases:
+        assert requires_ffmpeg({**audio_base, **overrides}) is True
 
+    # Subtitles on audio and thumbnails on original audio are not embedded.
     assert (
         requires_ffmpeg(
             {
-                **base,
-                "format_key": "audio",
-                "audio_codec": "original",
+                **audio_base,
                 "subtitles": True,
                 "subtitle_embed": True,
+                "embed_thumbnail": True,
             }
         )
         is False
@@ -498,16 +577,13 @@ def test_requires_ffmpeg_flags(tmp_path):
     assert (
         requires_ffmpeg(
             {
-                **base,
+                **make_request(tmp_path, embed_thumbnail=True),
                 "format_key": "audio",
                 "audio_codec": "original",
-                "container": "mp4",
+                "embed_metadata": False,
             }
         )
         is False
-    )
-    assert (
-        requires_ffmpeg({**base, "subtitles": True, "subtitle_embed": False}) is False
     )
 
 
@@ -534,14 +610,69 @@ def test_validate_job_request_cleans_defaults(tmp_path, patched_engine):
     assert "thumbnail" not in request
 
 
-def test_validate_job_request_casts_switches_to_bool(tmp_path, patched_engine):
-    payload = make_payload(tmp_path, subtitles=1, subtitle_embed="yes", sponsorblock=0)
+def test_validate_job_request_accepts_boolean_switches(tmp_path, patched_engine):
+    payload = make_payload(
+        tmp_path,
+        subtitles=True,
+        subtitle_embed=False,
+        embed_thumbnail=True,
+        sponsorblock=True,
+    )
 
     request = validate_job_request(payload)
 
     assert request["subtitles"] is True
-    assert request["subtitle_embed"] is True
-    assert request["sponsorblock"] is False
+    assert request["subtitle_embed"] is False
+    assert request["embed_thumbnail"] is True
+    assert request["sponsorblock"] is True
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("subtitles", 1),
+        ("subtitle_auto", "yes"),
+        ("subtitle_embed", "false"),
+        ("embed_thumbnail", 0),
+        ("embed_metadata", "true"),
+        ("sponsorblock", 1),
+        ("skip_downloaded", None),
+    ],
+)
+def test_validate_job_request_rejects_non_boolean_switches(
+    tmp_path, patched_engine, key, value
+):
+    with pytest.raises(ValueError, match="Invalid value"):
+        validate_job_request(make_payload(tmp_path, **{key: value}))
+
+
+def test_validate_job_request_defaults_missing_switches_to_false(
+    tmp_path, patched_engine
+):
+    payload = make_payload(tmp_path)
+    for key in (
+        "subtitles",
+        "subtitle_auto",
+        "subtitle_embed",
+        "embed_thumbnail",
+        "embed_metadata",
+        "sponsorblock",
+        "skip_downloaded",
+    ):
+        payload.pop(key)
+
+    request = validate_job_request(payload)
+
+    for key in (
+        "subtitles",
+        "subtitle_auto",
+        "subtitle_embed",
+        "embed_thumbnail",
+        "embed_metadata",
+        "sponsorblock",
+        "skip_downloaded",
+    ):
+        assert request[key] is False
 
 
 def test_validate_job_request_requires_existing_output_directory(
@@ -591,7 +722,7 @@ def test_validate_job_request_keeps_playlist_items_only_for_items_scope(
     request = validate_job_request(payload)
 
     assert request["playlist_scope"] == "items"
-    assert request["playlist_items"] == "1-3, 8"
+    assert request["playlist_items"] == "1-3,8"
 
 
 @pytest.mark.parametrize("container", ["auto", "mp4", "mkv", "webm", " MP4 "])
@@ -617,10 +748,25 @@ def test_validate_job_request_blocks_ffmpeg_work_when_ffmpeg_missing(
     monkeypatch.setattr(web_downloader, "is_ffmpeg_available", lambda: False)
 
     with pytest.raises(ValueError, match="FFmpeg not found"):
+        validate_job_request(make_payload(tmp_path))
+
+    with pytest.raises(ValueError, match="FFmpeg not found"):
         validate_job_request(make_payload(tmp_path, embed_metadata=True))
 
-    request = validate_job_request(make_payload(tmp_path))
-    assert request["embed_metadata"] is False
+    request = validate_job_request(
+        make_payload(
+            tmp_path,
+            format_key="audio",
+            audio_codec="original",
+            embed_thumbnail=False,
+            embed_metadata=False,
+        )
+    )
+    assert request["format_key"] == "audio"
+
+    monkeypatch.setattr(web_downloader.sys, "_MEIPASS", str(tmp_path), raising=False)
+    with pytest.raises(ValueError, match="FFmpeg is missing from this build"):
+        validate_job_request(make_payload(tmp_path))
 
 
 def test_validate_job_request_rejects_non_dict(patched_engine):
@@ -751,7 +897,7 @@ def test_build_download_options_best_quality_keeps_yt_dlp_default_format(tmp_pat
 
     assert "format" not in options
     assert "postprocessors" not in options
-    assert "progress_hooks" not in options or options["progress_hooks"] == []
+    assert options["progress_hooks"] == []
 
 
 def test_build_download_options_resolves_ffmpeg_location(tmp_path, monkeypatch):
@@ -861,6 +1007,7 @@ def test_build_download_options_thumbnail_and_metadata_postprocessors(tmp_path):
 
     assert options["writethumbnail"] is True
     assert options["postprocessors"] == [
+        {"key": "FFmpegVideoRemuxer", "preferedformat": "webm>mkv"},
         {
             "key": "FFmpegMetadata",
             "add_metadata": True,
@@ -869,6 +1016,71 @@ def test_build_download_options_thumbnail_and_metadata_postprocessors(tmp_path):
         },
         {"key": "EmbedThumbnail"},
     ]
+
+
+def test_build_download_options_auto_webm_thumbnail_mapping_rules(tmp_path):
+    without_thumbnail = build_download_options(
+        make_request(tmp_path, embed_thumbnail=False),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert "postprocessors" not in without_thumbnail
+
+    audio_with_thumbnail = build_download_options(
+        make_request(
+            tmp_path,
+            format_key="audio",
+            audio_codec="mp3",
+            embed_thumbnail=True,
+        ),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert "FFmpegVideoRemuxer" not in [
+        postprocessor["key"] for postprocessor in audio_with_thumbnail["postprocessors"]
+    ]
+
+    explicit_webm = build_download_options(
+        make_request(tmp_path, container="webm", embed_thumbnail=True),
+        None,
+        object(),
+        ffmpeg_location=None,
+        archive_path="unused",
+    )
+    assert explicit_webm["postprocessors"] == [
+        {"key": "FFmpegVideoRemuxer", "preferedformat": "webm"}
+    ]
+
+
+def test_build_download_options_escapes_percent_in_output_directory(tmp_path):
+    output_directory = tmp_path / "100% real"
+    output_directory.mkdir()
+    request = make_request(tmp_path, output_directory=str(output_directory))
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["outtmpl"] == os.path.join(
+        str(tmp_path / "100%% real"), "%(title)s.%(ext)s"
+    )
+
+
+def test_build_download_options_uses_deno_js_runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        web_downloader, "find_deno_runtime", lambda: r"C:\bundle\deno\deno.exe"
+    )
+    request = make_request(tmp_path)
+
+    options = build_download_options(
+        request, None, object(), ffmpeg_location=None, archive_path="unused"
+    )
+
+    assert options["js_runtimes"] == {"deno": {"path": r"C:\bundle\deno\deno.exe"}}
 
 
 def test_build_download_options_sponsorblock_postprocessors(tmp_path):
@@ -1472,6 +1684,129 @@ def test_preview_maps_decryption_failure_to_actionable_error(monkeypatch):
     assert holder["options"]["cookiesfrombrowser"] == ("brave",)
 
 
+def test_preview_normalizes_thumbnail_urls(monkeypatch):
+    monkeypatch.setattr(
+        web_downloader,
+        "_extract_single_info",
+        lambda url, cookie_source=None: {
+            "title": "Protocol relative",
+            "thumbnail": "//img.example/thumb.jpg",
+        },
+    )
+    preview = preview_url("https://example.com/video")
+    assert preview["thumbnail"] == "https://img.example/thumb.jpg"
+
+    monkeypatch.setattr(
+        web_downloader,
+        "_extract_single_info",
+        lambda url, cookie_source=None: {
+            "title": "Unsafe scheme",
+            "thumbnail": "javascript:alert(1)",
+            "thumbnails": [{"url": "file:///C:/secret.jpg"}],
+        },
+    )
+    preview = preview_url("https://example.com/video")
+    assert preview["thumbnail"] == ""
+
+
+def test_preview_surfaces_logged_extraction_error(monkeypatch):
+    class ReturningNoneYoutubeDL:
+        def __init__(self, options):
+            self.options = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            self.options["logger"].error("ERROR: Private video")
+            return None
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", ReturningNoneYoutubeDL)
+
+    with pytest.raises(ValueError, match="Private video"):
+        preview_url("https://example.com/video")
+
+
+def test_preview_surfaces_logged_error_when_extractor_raises(monkeypatch):
+    class RaisingYoutubeDL:
+        def __init__(self, options):
+            self.options = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            self.options["logger"].error("ERROR: Video unavailable")
+            raise yt_dlp.utils.DownloadError("Video unavailable")
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", RaisingYoutubeDL)
+
+    with pytest.raises(ValueError, match="Video unavailable"):
+        preview_url("https://example.com/video")
+
+
+def test_preview_uses_deno_js_runtime(tmp_path, monkeypatch):
+    deno_path = str(tmp_path / "deno.exe")
+    monkeypatch.setattr(web_downloader, "find_deno_runtime", lambda: deno_path)
+    holder = {}
+
+    class CapturingYoutubeDL:
+        def __init__(self, options):
+            holder["options"] = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            return {"title": "JS runtime preview"}
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", CapturingYoutubeDL)
+
+    preview = preview_url("https://example.com/video")
+
+    assert preview["title"] == "JS runtime preview"
+    assert holder["options"]["js_runtimes"] == {"deno": {"path": deno_path}}
+    assert holder["options"]["skip_download"] is True
+    assert holder["options"]["noplaylist"] is True
+
+
+def test_preview_flat_playlist_sets_expected_extraction_options(monkeypatch):
+    holder = {}
+
+    class CapturingYoutubeDL:
+        def __init__(self, options):
+            holder["options"] = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download=False):
+            return {"_type": "playlist", "title": "Playlist", "entries": []}
+
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", CapturingYoutubeDL)
+
+    preview_url("https://www.youtube.com/playlist?list=PL123")
+
+    options = holder["options"]
+    assert options["skip_download"] is True
+    assert options["extract_flat"] is True
+    assert options["ignoreerrors"] is True
+    assert options["noplaylist"] is False
+    assert options["socket_timeout"] == web_downloader.PREVIEW_SOCKET_TIMEOUT_SECONDS
+
+
 # ---------------------------------------------------------------------------
 # Download queue
 # ---------------------------------------------------------------------------
@@ -1640,6 +1975,39 @@ def test_queue_reports_unexpected_exception(tmp_path, patched_engine, monkeypatc
             and "network exploded" in event.get("message", "")
         )
     )
+
+
+def test_queue_recovers_when_build_options_fails(tmp_path, patched_engine, monkeypatch):
+    original_build_options = web_downloader.build_download_options
+
+    def failing_build_options(*args, **kwargs):
+        """Simulate an unexpected failure while constructing yt-dlp options."""
+        raise OSError("disk full")
+
+    monkeypatch.setattr(web_downloader, "build_download_options", failing_build_options)
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", make_fake_youtube_dl()[0])
+    collector = EventCollector()
+    queue = DownloadQueue(on_event=collector)
+
+    failed_id = queue.add_job(make_payload(tmp_path, title="Fails before options"))
+
+    snapshot = wait_for_job_status(collector, failed_id, STATUS_ERROR)
+    failed_job = next(job for job in snapshot["jobs"] if job["id"] == failed_id)
+    assert failed_job["errors"] == ["disk full"]
+    assert snapshot["active_id"] is None
+    notice = collector.wait_for(lambda event: event.get("type") == "notice")
+    assert notice["level"] == "danger"
+    assert "disk full" in notice["message"]
+
+    monkeypatch.setattr(
+        web_downloader, "build_download_options", original_build_options
+    )
+    good_id = queue.add_job(make_payload(tmp_path, title="Runs after failure"))
+
+    good_snapshot = wait_for_job_status(collector, good_id, STATUS_COMPLETED)
+    assert good_snapshot["active_id"] is None
+    assert queue.remove_job(failed_id) is True
+    assert [job["id"] for job in queue.state()["jobs"]] == [good_id]
 
 
 def test_queue_maps_cookie_decryption_failure_to_guidance(
@@ -1823,6 +2191,52 @@ def test_queue_reports_errors_without_event_callback():
     queue = DownloadQueue(on_event=None)
     queue._emit({"type": "notice"})
     queue._emit_notice("info", "ignored")
+    assert queue.state() == {"jobs": [], "active_id": None}
+
+
+def test_queue_runs_multiple_jobs_in_order(tmp_path, patched_engine, monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+    seen_urls = []
+
+    def download(options, urls, holder):
+        """Record each URL and block the first job until released."""
+        seen_urls.append(urls[0])
+        if len(seen_urls) == 1:
+            started.set()
+            release.wait(timeout=5.0)
+        return 0
+
+    fake_youtube_dl, _holder = make_fake_youtube_dl(download=download)
+    monkeypatch.setattr(web_downloader.yt_dlp, "YoutubeDL", fake_youtube_dl)
+    collector = EventCollector()
+    queue = DownloadQueue(on_event=collector)
+
+    first_id = queue.add_job(
+        make_payload(tmp_path, url="https://example.com/first", title="First")
+    )
+    assert started.wait(timeout=5.0)
+    second_id = queue.add_job(
+        make_payload(tmp_path, url="https://example.com/second", title="Second")
+    )
+    release.set()
+
+    wait_for_job_status(collector, first_id, STATUS_COMPLETED)
+    snapshot = wait_for_job_status(collector, second_id, STATUS_COMPLETED)
+    assert seen_urls == ["https://example.com/first", "https://example.com/second"]
+    assert snapshot["active_id"] is None
+    assert [job["status"] for job in snapshot["jobs"]] == [
+        STATUS_COMPLETED,
+        STATUS_COMPLETED,
+    ]
+
+
+def test_cancel_all_without_work_is_repeatable(patched_engine):
+    collector = EventCollector()
+    queue = DownloadQueue(on_event=collector)
+
+    assert queue.cancel_all() is True
+    assert queue.cancel_all() is True
     assert queue.state() == {"jobs": [], "active_id": None}
 
 

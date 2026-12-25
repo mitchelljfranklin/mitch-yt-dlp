@@ -170,6 +170,38 @@ def test_web_assets_directory_contains_application_files():
         assert (assets / reference).stat().st_size > 0
 
 
+def test_app_js_byid_targets_exist_in_html():
+    import re
+
+    assets = Path(webview_app.web_assets_directory())
+    html = (assets / "index.html").read_text(encoding="utf-8")
+    script = (assets / "app.js").read_text(encoding="utf-8")
+
+    html_ids = set(re.findall(r'\bid="([^"]+)"', html))
+    referenced_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
+    referenced_ids |= set(re.findall(r"byId\('([^']+)'\)", script))
+
+    assert referenced_ids
+    assert referenced_ids <= html_ids, sorted(referenced_ids - html_ids)
+
+
+def test_app_js_callapi_methods_exist_on_web_api():
+    import inspect
+    import re
+
+    assets = Path(webview_app.web_assets_directory())
+    script = (assets / "app.js").read_text(encoding="utf-8")
+    called_methods = set(re.findall(r'callApi\("([^"]+)"', script))
+    public_methods = {
+        name
+        for name, member in inspect.getmembers(WebApi, inspect.isfunction)
+        if not name.startswith("_")
+    }
+
+    assert called_methods
+    assert called_methods <= public_methods, sorted(called_methods - public_methods)
+
+
 def test_web_assets_directory_prefers_frozen_meipass(monkeypatch, tmp_path):
     web_directory = tmp_path / "web"
     web_directory.mkdir()
@@ -235,6 +267,20 @@ def test_bootstrap_reports_missing_ffmpeg(isolated_api, monkeypatch):
     assert result["ffmpeg_available"] is False
     assert result["ffmpeg_bundled"] is False
     assert result["ffmpeg_location"] == ""
+
+
+def test_bootstrap_survives_archive_directory_failure(isolated_api, monkeypatch):
+    def failing_archive_path():
+        """Simulate an unwritable APPDATA profile."""
+        raise OSError("profile is read-only")
+
+    monkeypatch.setattr(webview_app, "archive_file_path", failing_archive_path)
+    api = isolated_api()
+
+    result = api.bootstrap()
+
+    assert result["ok"] is True
+    assert result["archive_path"] == ""
 
 
 def test_save_settings_persists_valid_values(isolated_api, tmp_path):
@@ -321,10 +367,12 @@ def test_save_settings_rejects_invalid_payloads(isolated_api, monkeypatch):
     monkeypatch.setattr(
         webview_app, "persist_settings", lambda settings, path=None: False
     )
+    previous_settings = dict(api._settings)
     assert api.save_settings({"format_key": "720"}) == {
         "ok": False,
         "error": "Could not save settings to disk.",
     }
+    assert api._settings == previous_settings
 
 
 def test_reset_settings_restores_defaults_and_keeps_folder(isolated_api, tmp_path):
@@ -441,6 +489,29 @@ def test_attach_window_closing_event_cancels_and_saves(isolated_api, tmp_path):
     assert isolated_api.storage["saved"][-1]["output_directory"] == str(tmp_path)
 
 
+def test_window_closing_detaches_window_before_cancelling_queue(isolated_api):
+    api = isolated_api()
+    observed = {}
+
+    class InspectingQueue(FakeQueue):
+        """Queue double that records whether the window is still attached."""
+
+        def cancel_all(self):
+            """Record the window state at cancellation time."""
+            observed["window"] = api._window
+            return super().cancel_all()
+
+    api.queue = InspectingQueue()
+    window = FakeWindow()
+    api.attach_window(window)
+
+    window.events.closing.fire()
+
+    assert observed["window"] is None
+    api._send_event({"type": "queue", "jobs": [], "active_id": None})
+    assert window.evaluate_calls == []
+
+
 def test_send_event_pushes_json_to_page_and_ignores_closed_window(isolated_api):
     api = isolated_api()
     api._send_event({"type": "notice", "message": "too early"})
@@ -518,6 +589,24 @@ def test_choose_folder_handles_cancel_invalid_and_dialog_errors(
     assert api._settings["output_directory"] == str(tmp_path)
 
 
+def test_choose_folder_reports_persistence_failure(isolated_api, monkeypatch, tmp_path):
+    api = isolated_api({"output_directory": str(tmp_path)})
+    alternate_folder = tmp_path / "alternate"
+    alternate_folder.mkdir()
+    window = FakeWindow(dialog_result=[str(alternate_folder)])
+    api.attach_window(window)
+    monkeypatch.setitem(sys.modules, "webview", make_fake_webview(window))
+    monkeypatch.setattr(
+        webview_app, "persist_settings", lambda settings, path=None: False
+    )
+
+    assert api.choose_folder() == {
+        "ok": False,
+        "error": "Could not save settings to disk.",
+    }
+    assert api._settings["output_directory"] == str(tmp_path)
+
+
 def test_choose_cookies_file_saves_valid_export(isolated_api, monkeypatch, tmp_path):
     api = isolated_api({"cookies_browser": "brave"})
     cookies_path = tmp_path / "cookies.txt"
@@ -575,6 +664,43 @@ def test_choose_cookies_file_requires_window(isolated_api):
         "ok": False,
         "error": "Window is not ready yet.",
     }
+
+
+def test_choose_cookies_file_reports_persistence_failure(
+    isolated_api, monkeypatch, tmp_path
+):
+    api = isolated_api({"cookies_browser": "brave"})
+    cookies_path = tmp_path / "cookies.txt"
+    cookies_path.write_text(
+        "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tFALSE\t0\tsession\tvalue\n",
+        encoding="utf-8",
+    )
+    window = FakeWindow(dialog_result=[str(cookies_path)])
+    api.attach_window(window)
+    monkeypatch.setitem(sys.modules, "webview", make_fake_webview(window))
+    monkeypatch.setattr(
+        webview_app, "persist_settings", lambda settings, path=None: False
+    )
+
+    assert api.choose_cookies_file() == {
+        "ok": False,
+        "error": "Could not save settings to disk.",
+    }
+    assert api._settings["cookies_file"] == ""
+    assert api._settings["cookies_browser"] == "brave"
+
+
+def test_reset_settings_reports_persistence_failure(isolated_api, monkeypatch):
+    api = isolated_api({"format_key": "audio"})
+    monkeypatch.setattr(
+        webview_app, "persist_settings", lambda settings, path=None: False
+    )
+
+    assert api.reset_settings() == {
+        "ok": False,
+        "error": "Could not save settings to disk.",
+    }
+    assert api._settings["format_key"] == "audio"
 
 
 def test_open_folder_uses_windows_shell_startfile(isolated_api, monkeypatch, tmp_path):

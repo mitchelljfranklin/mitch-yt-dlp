@@ -861,27 +861,6 @@
   }
   .q-remove:hover { background: rgba(248, 113, 113, 0.12); color: #fca5a5; }
   .q-remove .icon { width: 12px; height: 12px; }
-  .q-size { font-size: 9.5px; color: #7f9aba; font-variant-numeric: tabular-nums; flex: none; }
-
-  .queue-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 8px;
-    padding: 0 2px;
-    font-size: 9.5px;
-    color: #5f7896;
-  }
-  .link-btn {
-    border: 0;
-    background: transparent;
-    padding: 0;
-    color: var(--accent-soft);
-    font-family: inherit;
-    font-size: 9.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
 
   /* ---------- Advanced ---------- */
 
@@ -1073,8 +1052,6 @@
     display: block;
     object-fit: cover;
   }
-  .thumb.broken svg.art { display: block; }
-
   .btn:disabled,
   .icon-button:disabled,
   .seg:disabled {
@@ -1132,12 +1109,9 @@
     box-shadow: none;
   }
   .run-status .status-dot.busy { background: var(--accent); box-shadow: 0 0 9px rgba(56, 189, 248, 0.8); }
-  .run-status .status-dot.dim { background: #64748b; box-shadow: none; }
 
   .engine-badge .engine-ok.missing { color: #fcd34d; }
   .engine-badge .status-dot.missing { background: var(--amber); box-shadow: 0 0 9px rgba(251, 191, 36, 0.6); }
-
-  .item-count { font-variant-numeric: tabular-nums; }
 
   /* ---------- Info dialog ---------- */
 
@@ -1156,6 +1130,26 @@
   .info-key { color: #8fa9c9; }
   .info-value { color: #e7f1ff; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .info-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+
+  .switch:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ---------- Keyboard focus ---------- */
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  .seg:focus-visible,
+  .format-tile:focus-visible {
+    outline: 2px solid rgba(56, 189, 248, 0.85) !important;
+    outline-offset: 2px;
+  }
+  .input-wrap:focus-within,
+  .adv-control:focus-within,
+  .folder-field:focus-within,
+  .items-field input:focus-visible {
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.12);
+  }
 
   @media (max-width: 1080px) {
     .workspace { grid-template-columns: minmax(0, 1fr); }

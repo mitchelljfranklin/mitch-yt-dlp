@@ -37,7 +37,9 @@ python src/main.py
 
 `requirements-dev.txt` adds pytest and a pinned ruff on top of the runtime
 dependencies, so local checks match CI exactly. `requirements.txt` includes
-`pywebview>=6,<7` (plus its Windows `pythonnet`/`clr_loader` dependencies).
+`pywebview>=6,<7` (plus its Windows `pythonnet`/`clr_loader` dependencies) and
+`yt-dlp[default,deno]>=2024.0` (EJS solver scripts, optional libraries, and the
+Deno runtime).
 
 The dev app must be launched from the repository root so it finds
 `bin/ffmpeg.exe`. Set `MITCH_WEBVIEW_DEBUG=1` to open WebView2 developer tools.
@@ -47,16 +49,18 @@ The dev app must be launched from the repository root so it finds
 Run these before opening a pull request (CI runs the same commands):
 
 ```powershell
-ruff check src tests setup_ffmpeg.py
-ruff format --check src tests setup_ffmpeg.py
+ruff check src tests setup_ffmpeg.py verify_build.py
+ruff format --check src tests setup_ffmpeg.py verify_build.py
 pytest
 python -m PyInstaller build.spec
+python verify_build.py
 ```
 
-`build.spec` fails if `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, or any
-file under `src/web/` is missing, so run `setup_ffmpeg.py` first. PyInstaller
-intermediates land in `build/build/`; the finished EXE is
-`dist/Mitch-yt-dlp.exe`.
+`build.spec` fails if `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, any of
+the four required web files (`index.html`, `styles.css`, `app.js`, `logo.png`),
+or the Deno runtime is missing, so install `requirements.txt` and run
+`setup_ffmpeg.py` first. PyInstaller intermediates land in `build/build/`; the
+finished EXE is `dist/Mitch-yt-dlp.exe`.
 
 ## Project Structure
 
@@ -75,7 +79,7 @@ mitch-yt-dlp/
 ├── pyproject.toml        # ruff + pytest configuration
 ├── requirements.txt      # Runtime/build dependencies
 ├── requirements-dev.txt  # Runtime deps + pinned ruff/pytest
-├── setup_ffmpeg.py       # Downloads FFmpeg Windows builds
+├── setup_ffmpeg.py       # Downloads and SHA-256-verifies FFmpeg Windows builds
 └── build.spec            # PyInstaller packaging config
 ```
 
@@ -101,15 +105,23 @@ mitch-yt-dlp/
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed:
 
-1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `2.1.0.0`) — and its docstring
+1. Bump `APP_VERSION` in `src/version.py` (four-part, e.g. `2.1.0.1`) — and its docstring
 2. Commit and push to `main`
-3. `git tag v2.1.0.0 && git push origin v2.1.0.0` (using the version you bumped to)
+3. Tag and push the matching version (run as two commands; Windows PowerShell 5.1 does not support `&&`):
 
-The workflow refuses to publish if the tag and `APP_VERSION` disagree, then
-attaches `dist/Mitch-yt-dlp.exe` and `dist/Mitch-yt-dlp.exe.sha256` to the
-GitHub release. CI installs with `pip install --upgrade`, so each release
-bundles the newest stable yt-dlp and pywebview from PyPI; release notes record
-the resolved Python, yt-dlp, pywebview, and FFmpeg versions.
+   ```powershell
+   git tag v2.1.0.1
+   git push origin v2.1.0.1
+   ```
+
+The workflow refuses to publish if the tag and `APP_VERSION` disagree. Its
+read-only build job installs with `pip install --upgrade`, runs lint/tests,
+builds the EXE, generates the SHA-256 checksum, and uploads both as artifacts.
+A separate publish job with `contents: write` creates or updates a **draft**
+GitHub release, stamps the resolved Python, yt-dlp, pywebview, Deno, and FFmpeg
+versions into the notes, uploads `Mitch-yt-dlp.exe` and
+`Mitch-yt-dlp.exe.sha256`, and publishes the release last. Each release
+bundles the newest stable yt-dlp and pywebview from PyPI.
 
 Published tags are immutable. The `Protect release tags` ruleset rejects moving
 or deleting anything matching `v*`, and the `Protect main` ruleset rejects

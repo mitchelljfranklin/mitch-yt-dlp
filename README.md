@@ -29,7 +29,7 @@
 ## Features
 
 - **Modern desktop interface** — a dark, focused pywebview window with a native WebView2 renderer and a built-in app logo
-- **Live preview** — paste a link and see the title, channel, duration, thumbnail, playlist count, and estimated size before downloading
+- **Live preview** — paste a link and see the title, channel, duration, thumbnail, playlist count, and estimated size (for Best quality) before downloading
 - **Download presets** — Best quality, 1080p, 720p, or Audio only (MP3, M4A, Opus, or original audio)
 - **Video container choice** — Auto keeps the best streams (often WebM for YouTube), or pick MP4 (most compatible), MKV, or WebM; FFmpeg remuxes single-format files when needed
 - **Playlist control** — download a whole playlist, just the video in a mixed link, or picked items like `1-5, 8, 12`
@@ -38,7 +38,7 @@
 - **Live download queue** — speed, ETA, bytes, playlist progress, per-item status, Stop for cooperative cancellation, and remove for waiting or finished items
 - **Clear failure reporting** — playlists keep going, and failed items stay in the queue with yt-dlp's cleaned error message
 - **Remembers your setup** — output folder, format, toggles, advanced fields, and archive are restored on the next launch
-- **Standalone `.exe`** — no Python installation needed; yt-dlp, pywebview, and FFmpeg are bundled
+- **Standalone `.exe`** — no Python installation needed; yt-dlp (with default extras), a Deno JavaScript runtime, pywebview, and FFmpeg are bundled
 
 ## Quick Start
 
@@ -75,10 +75,12 @@ python setup_ffmpeg.py
 
 # Build the standalone EXE
 python -m PyInstaller build.spec
+# Verify bundled UI, FFmpeg, Deno, and yt-dlp extras
+python verify_build.py
 # Output: dist\Mitch-yt-dlp.exe
 ```
 
-`build.spec` fails loudly when `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, or the web UI assets under `src/web/` are missing.
+`build.spec` fails loudly when `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `icon.ico`, the four required web UI files under `src/web/` (`index.html`, `styles.css`, `app.js`, `logo.png`), or the Deno runtime from `requirements.txt` are missing.
 
 ## How it works
 
@@ -92,7 +94,8 @@ settings, folders, clipboard access, and the download queue.
 |---|---|
 | UI Framework | [pywebview](https://pywebview.flowrl.com/) 6 (WebView2 / Edge Chromium) |
 | Interface | HTML, CSS, and vanilla JavaScript in `src/web/` |
-| Download Engine | [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Python API) |
+| Download Engine | [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Python API with `default` extras and `yt-dlp-ejs`) |
+| YouTube JS runtime | [Deno](https://deno.com/) (bundled in EXE) |
 | Audio & media processing | [FFmpeg](https://ffmpeg.org/) (bundled in EXE) |
 | Packaging | [PyInstaller](https://pyinstaller.org/) |
 
@@ -102,9 +105,9 @@ settings, folders, clipboard access, and the download queue.
 
 - **Windows 10/11** (64-bit)
 - **Microsoft Edge WebView2 Runtime** (preinstalled on Windows 11 and most Windows 10 systems)
-- **For source installs**: Python 3.14+, plus FFmpeg in `bin/` (via `setup_ffmpeg.py`) or on `PATH` for audio conversion, embeds, SponsorBlock, and clip trimming
+- **For source installs**: Python 3.14+, plus FFmpeg and FFprobe in `bin/` (via `setup_ffmpeg.py`) or on `PATH` for merging separate video/audio streams, video container remuxing, audio conversion, embeds, SponsorBlock, and clip trimming. Video downloads require FFmpeg; `requirements.txt` installs yt-dlp's default extras and Deno for YouTube JavaScript challenges.
 
-  The released EXE bundles Python, yt-dlp, pywebview, and FFmpeg — no other dependencies.
+  The released EXE bundles Python, yt-dlp, Deno, pywebview, and FFmpeg — no other dependencies.
 
 ## Contributing
 

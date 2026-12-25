@@ -9,6 +9,7 @@ defaults, and only values of the expected type and shape survive.
 
 import json
 import os
+import tempfile
 
 APPLICATION_DIRECTORY_NAME = "Mitch-yt-dlp"
 SETTINGS_FILE_NAME = "webview-settings.json"
@@ -109,6 +110,8 @@ def normalize_settings(stored_settings):
             continue
         settings[key] = stored_value
 
+    if settings["cookies_file"]:
+        settings["cookies_browser"] = "none"
     return settings
 
 
@@ -127,19 +130,36 @@ def save_settings(settings, path=None):
     """
     Write *settings* to *path* atomically.
 
-    Returns ``True`` on success.  Write failures (for example a read-only
-    profile) are ignored so a download can still start.
+    Returns ``True`` on success.  Each write uses a unique temporary file in
+    the destination directory and removes it on failure, so concurrent saves
+    or a read-only profile can never leave a half-written settings file.
     """
     destination_path = path or settings_file_path()
-    temporary_path = f"{destination_path}.tmp"
+    destination_directory = os.path.dirname(os.path.abspath(destination_path))
     normalized_settings = normalize_settings(settings)
+    temporary_path = None
 
     try:
-        os.makedirs(os.path.dirname(destination_path), exist_ok=True)
-        with open(temporary_path, "w", encoding="utf-8") as settings_file:
+        os.makedirs(destination_directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=destination_directory,
+            prefix=".webview-settings-",
+            suffix=".tmp",
+            delete=False,
+        ) as settings_file:
+            temporary_path = settings_file.name
             json.dump(normalized_settings, settings_file, indent=2)
+            settings_file.flush()
+            os.fsync(settings_file.fileno())
         os.replace(temporary_path, destination_path)
     except OSError:
+        if temporary_path:
+            try:
+                os.remove(temporary_path)
+            except OSError:
+                pass
         return False
 
     return True

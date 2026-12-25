@@ -36,7 +36,7 @@ def test_roundtrip_preserves_every_setting(tmp_path):
         "embed_metadata": False,
         "sponsorblock": True,
         "skip_downloaded": True,
-        "cookies_browser": "firefox",
+        "cookies_browser": "none",
         "cookies_file": r"C:\Users\home\cookies.txt",
         "speed_limit": "5 MB/s",
         "parallel_fragments": 8,
@@ -110,6 +110,18 @@ def test_supported_cookie_browsers_survive(browser):
     )
 
 
+def test_cookies_file_takes_exclusivity_over_browser():
+    settings = normalize_settings(
+        {"cookies_browser": "brave", "cookies_file": r"C:\cookies.txt"}
+    )
+
+    assert settings["cookies_file"] == r"C:\cookies.txt"
+    assert settings["cookies_browser"] == "none"
+
+    browser_only = normalize_settings({"cookies_browser": "brave", "cookies_file": ""})
+    assert browser_only["cookies_browser"] == "brave"
+
+
 @pytest.mark.parametrize(
     "value",
     [MIN_PARALLEL_FRAGMENTS - 1, MAX_PARALLEL_FRAGMENTS + 1, 0, 99],
@@ -129,6 +141,19 @@ def test_parallel_fragments_inside_range_survive():
             "parallel_fragments"
         ]
         == MAX_PARALLEL_FRAGMENTS
+    )
+
+
+def test_load_settings_from_directory_returns_defaults(tmp_path):
+    assert load_settings(tmp_path) == DEFAULT_SETTINGS
+
+
+def test_application_directory_falls_back_without_appdata(tmp_path, monkeypatch):
+    monkeypatch.delenv("APPDATA", raising=False)
+    monkeypatch.setattr(os.path, "expanduser", lambda path: str(tmp_path))
+
+    assert web_settings.application_directory() == os.path.join(
+        str(tmp_path), ".config", web_settings.APPLICATION_DIRECTORY_NAME
     )
 
 
@@ -164,6 +189,15 @@ def test_save_settings_reports_write_failure(tmp_path):
     destination.mkdir()
 
     assert save_settings(DEFAULT_SETTINGS, destination) is False
+    assert sorted(entry.name for entry in tmp_path.iterdir()) == ["settings-dir"]
+
+
+def test_save_settings_supports_relative_destination(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    assert save_settings(DEFAULT_SETTINGS, "settings.json") is True
+    assert sorted(entry.name for entry in tmp_path.iterdir()) == ["settings.json"]
+    assert load_settings(tmp_path / "settings.json") == DEFAULT_SETTINGS
 
 
 def test_saved_file_is_normalized(tmp_path):

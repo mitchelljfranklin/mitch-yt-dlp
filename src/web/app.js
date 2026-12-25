@@ -42,6 +42,7 @@ const state = {
   adding: false,
   initialized: false,
   initializing: false,
+  initAttempts: 0,
   saveTimer: null,
 };
 
@@ -119,12 +120,14 @@ function formatBytes(value) {
 }
 
 function formatSpeed(speed) {
+  if (speed === null || speed === undefined || speed === "") return "—";
   const value = Number(speed);
   if (!Number.isFinite(value) || value <= 0) return "—";
   return `${formatBytes(value)}/s`;
 }
 
 function formatEta(seconds) {
+  if (seconds === null || seconds === undefined || seconds === "") return "—";
   const value = Number(seconds);
   if (!Number.isFinite(value) || value < 0) return "—";
   const total = Math.round(value);
@@ -152,7 +155,11 @@ function formatCompact(value) {
 
 function setActiveByData(selector, dataKey, value) {
   document.querySelectorAll(selector).forEach((element) => {
-    element.classList.toggle("active", element.dataset[dataKey] === String(value));
+    const active = element.dataset[dataKey] === String(value);
+    element.classList.toggle("active", active);
+    if (element.tagName === "BUTTON") {
+      element.setAttribute("aria-pressed", String(active));
+    }
   });
 }
 
@@ -178,11 +185,41 @@ function updateCookiesFileDisplay() {
 
 function syncSubControls() {
   const enabled = Boolean(state.settings && state.settings.subtitles);
+  const audio = Boolean(state.settings && state.settings.format_key === "audio");
   const controls = byId("subControls");
   controls.classList.toggle("off", !enabled);
-  controls.querySelectorAll("input").forEach((input) => {
-    input.disabled = !enabled;
-  });
+  const subtitleAuto = byId("subtitleAuto");
+  const subtitleEmbed = byId("subtitleEmbed");
+  subtitleAuto.disabled = !enabled;
+  subtitleEmbed.disabled = !enabled || audio;
+  const embedLabel = subtitleEmbed.closest(".mini-check");
+  if (embedLabel) {
+    embedLabel.title = audio
+      ? "Embedding subtitles requires video output; subtitles are saved as sidecar files."
+      : "";
+  }
+}
+
+function syncThumbnailControl() {
+  const current = state.settings || {};
+  const button = document.querySelector('.switch[data-setting="embed_thumbnail"]');
+  if (!button) return;
+  const audioOriginal =
+    current.format_key === "audio" && current.audio_codec === "original";
+  const webm = current.format_key !== "audio" && current.container === "webm";
+  const blocked = audioOriginal || webm;
+  button.disabled = blocked;
+  button.title = blocked
+    ? webm
+      ? "WebM cannot embed thumbnails. Choose Auto, MP4, or MKV."
+      : "Original audio cannot embed cover art."
+    : "";
+  setSwitch(button, blocked ? false : Boolean(current.embed_thumbnail));
+}
+
+function syncOptionAvailability() {
+  syncSubControls();
+  syncThumbnailControl();
 }
 
 function updateAudioTileSub() {
@@ -223,7 +260,7 @@ function applySettings(settings) {
   });
   byId("subtitleAuto").checked = Boolean(current.subtitle_auto);
   byId("subtitleEmbed").checked = Boolean(current.subtitle_embed);
-  syncSubControls();
+  syncOptionAvailability();
 
   byId("cookiesSelect").value = current.cookies_browser || "none";
   updateCookiesFileDisplay();
@@ -260,18 +297,26 @@ function collectSettings() {
   };
 }
 
+function saveSettingsNow() {
+  clearTimeout(state.saveTimer);
+  state.saveTimer = null;
+  const bridge = api();
+  if (!bridge || typeof bridge.save_settings !== "function" || !state.settings) {
+    return Promise.resolve();
+  }
+  return bridge.save_settings(collectSettings()).catch(() => {
+    // Saving is best-effort; a download should still be possible.
+  });
+}
+
 function scheduleSave() {
   clearTimeout(state.saveTimer);
-  state.saveTimer = setTimeout(() => {
-    state.saveTimer = null;
-    const bridge = api();
-    if (!bridge || typeof bridge.save_settings !== "function" || !state.settings) {
-      return;
-    }
-    bridge.save_settings(collectSettings()).catch(() => {
-      // Saving is best-effort; a download should still be possible.
-    });
-  }, 250);
+  state.saveTimer = setTimeout(saveSettingsNow, 250);
+}
+
+function flushPendingSave() {
+  if (state.saveTimer === null) return;
+  saveSettingsNow();
 }
 
 // ---------------------------------------------------------------------------
@@ -284,10 +329,10 @@ function setPreviewBusy(busy) {
   byId("previewBtnLabel").textContent = busy ? "Previewing…" : "Preview";
 }
 
-function makeChip(label, extraClass = "") {
+function makeChip(label, extraClass = "", withDot = extraClass === "chip-red") {
   const chip = document.createElement("span");
   chip.className = `chip ${extraClass}`.trim();
-  if (extraClass === "chip-red") {
+  if (withDot) {
     const dot = document.createElement("i");
     chip.append(dot);
   }
@@ -315,7 +360,7 @@ function resetPreviewDisplay() {
     "Title, channel, duration and size appear here before anything is saved.";
   byId("previewMeta").classList.add("placeholder");
   const chips = byId("previewChips");
-  chips.replaceChildren(makeChip("Waiting for a link"));
+  chips.replaceChildren(makeChip("Waiting for a link", "", true));
   resetPlaylistHints();
   updatePreviewEstimate();
 }
@@ -352,11 +397,13 @@ function renderPreview(preview) {
   );
 
   const image = byId("thumbImage");
-  if (preview.thumbnail) {
+  const thumbnailUrl =
+    typeof preview.thumbnail === "string" ? preview.thumbnail : "";
+  if (/^https?:\/\//i.test(thumbnailUrl)) {
     image.onerror = () => {
       image.hidden = true;
     };
-    image.src = preview.thumbnail;
+    image.src = thumbnailUrl;
     image.hidden = false;
   } else {
     image.hidden = true;
@@ -588,11 +635,15 @@ function renderActiveJob() {
       : "Active download";
 
   let bytesText = "Starting…";
-  if (Number(job.total_bytes) > 0) {
+  if (job.phase === "processing") {
+    bytesText = "Processing…";
+  } else if (Number(job.total_bytes) > 0) {
     bytesText = `${formatBytes(job.downloaded_bytes)} / ${formatBytes(job.total_bytes)}`;
   } else if (Number(job.downloaded_bytes) > 0) {
     bytesText = `${formatBytes(job.downloaded_bytes)} downloaded`;
   }
+  const speedText = job.phase === "processing" ? "—" : formatSpeed(job.speed);
+  const etaText = job.phase === "processing" ? "—" : formatEta(job.eta);
 
   let playlistHtml = "";
   if (Number(job.playlist_count) > 1) {
@@ -619,8 +670,8 @@ function renderActiveJob() {
     "</div>" +
     `<div class="bar"><span style="width: ${percent}%"></span></div>` +
     '<div class="job-stats">' +
-    `<span><svg class="icon"><use href="#i-bolt"/></svg>${escapeHtml(formatSpeed(job.speed))}</span>` +
-    `<span><svg class="icon"><use href="#i-clock"/></svg>ETA ${escapeHtml(formatEta(job.eta))}</span>` +
+    `<span><svg class="icon"><use href="#i-bolt"/></svg>${escapeHtml(speedText)}</span>` +
+    `<span><svg class="icon"><use href="#i-clock"/></svg>ETA ${escapeHtml(etaText)}</span>` +
     `<span class="align-right">${escapeHtml(bytesText)}</span>` +
     "</div>" +
     playlistHtml;
@@ -861,7 +912,7 @@ function buildInfoGrid() {
   const info = state.info || {};
   const ffmpegText = info.ffmpeg_available
     ? info.ffmpeg_bundled
-      ? "Bundled (bin/ffmpeg.exe)"
+      ? "Bundled with application"
       : "Found on PATH"
     : "Not found — run setup_ffmpeg.py";
   const rows = [
@@ -910,6 +961,8 @@ function closeInfoDialog() {
 }
 
 async function resetSettings() {
+  clearTimeout(state.saveTimer);
+  state.saveTimer = null;
   try {
     const result = await callApi("reset_settings");
     if (!result || !result.ok) {
@@ -931,7 +984,13 @@ async function resetSettings() {
 function bindEvents() {
   const urlInput = byId("urlInput");
   urlInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (
+      event.key === "Enter" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
       event.preventDefault();
       requestPreview();
     }
@@ -981,6 +1040,7 @@ function bindEvents() {
       setActiveByData("#formatGrid .format-tile", "format", tile.dataset.format);
       byId("audioRow").hidden = tile.dataset.format !== "audio";
       updateContainerControls();
+      syncOptionAvailability();
       updatePreviewEstimate();
       scheduleSave();
     });
@@ -990,6 +1050,7 @@ function bindEvents() {
     chip.addEventListener("click", () => {
       state.settings.container = chip.dataset.container;
       updateContainerControls();
+      syncOptionAvailability();
       updatePreviewEstimate();
       scheduleSave();
     });
@@ -1000,6 +1061,7 @@ function bindEvents() {
       state.settings.audio_codec = chip.dataset.codec;
       setActiveByData(".codec-chip", "codec", chip.dataset.codec);
       updateAudioTileSub();
+      syncOptionAvailability();
       updatePreviewEstimate();
       scheduleSave();
     });
@@ -1011,6 +1073,7 @@ function bindEvents() {
       state.settings[key] = !state.settings[key];
       setSwitch(button, state.settings[key]);
       if (key === "subtitles") syncSubControls();
+      if (key === "embed_thumbnail") syncThumbnailControl();
       scheduleSave();
     });
   });
@@ -1079,10 +1142,11 @@ function bindEvents() {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.ctrlKey && event.key === "Enter") {
-      event.preventDefault();
-      if (!byId("startBtn").disabled) startDownload();
-    }
+    if (!event.ctrlKey || event.key !== "Enter") return;
+    const dialog = byId("infoDialog");
+    if (dialog && dialog.open) return;
+    event.preventDefault();
+    if (!byId("startBtn").disabled) startDownload();
   });
 }
 
@@ -1125,10 +1189,17 @@ async function init() {
     resetPreviewDisplay();
     renderQueue();
     state.initialized = true;
+    state.initAttempts = 0;
     updateButtons();
   } catch (error) {
-    toast(errorMessage(error), "danger", 6500);
-    byId("runStatusText").textContent = "Bridge unavailable";
+    state.initAttempts += 1;
+    if (state.initAttempts < 3) {
+      toast("Could not connect to the engine; retrying…", "warning", 1800);
+      setTimeout(init, 1000);
+    } else {
+      toast(errorMessage(error), "danger", 6500);
+      byId("runStatusText").textContent = "Bridge unavailable";
+    }
   } finally {
     state.initializing = false;
   }
@@ -1149,7 +1220,12 @@ function waitForBridge(attemptsLeft = 100) {
   }
   if (attemptsLeft > 0) {
     setTimeout(() => waitForBridge(attemptsLeft - 1), 100);
+  } else {
+    toast("Could not connect to the desktop bridge.", "danger", 6500);
+    byId("runStatusText").textContent = "Bridge unavailable";
   }
 }
 
 window.addEventListener("DOMContentLoaded", () => waitForBridge());
+window.addEventListener("pagehide", flushPendingSave);
+window.addEventListener("beforeunload", flushPendingSave);

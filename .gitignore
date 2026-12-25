@@ -11,6 +11,13 @@ venv/
 .env
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 bin/ffmpeg.exe
 bin/ffprobe.exe
 bin/*.zip
+Thumbs.db
+*.log
+.idea/
+.vscode/

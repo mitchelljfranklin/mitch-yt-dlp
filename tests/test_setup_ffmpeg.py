@@ -1,5 +1,7 @@
+import hashlib
 import os
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -115,3 +117,105 @@ def test_setup_removes_temporary_archive_on_failure(tmp_path, monkeypatch):
 
     assert setup_ffmpeg.setup_ffmpeg() is False
     assert not os.path.exists(tmp_path / setup_ffmpeg.TEMPORARY_ARCHIVE_NAME)
+
+
+def test_extract_binaries_creates_missing_output_directory(tmp_path):
+    archive_path = write_archive(
+        tmp_path / "ffmpeg.zip",
+        {
+            "ffmpeg-7.1-essentials_build/bin/ffmpeg.exe": b"ffmpeg",
+            "ffmpeg-7.1-essentials_build/bin/ffprobe.exe": b"ffprobe",
+        },
+    )
+    output_directory = tmp_path / "new" / "bin"
+
+    setup_ffmpeg.extract_binaries(archive_path, output_directory)
+
+    assert sorted(entry.name for entry in output_directory.iterdir()) == [
+        "ffmpeg.exe",
+        "ffprobe.exe",
+    ]
+
+
+def test_download_helpers_wrap_network_errors(tmp_path, monkeypatch):
+    def failing_urlopen(*args, **kwargs):
+        """Simulate an unreachable download mirror."""
+        raise setup_ffmpeg.urllib.error.URLError("offline")
+
+    monkeypatch.setattr(setup_ffmpeg.urllib.request, "urlopen", failing_urlopen)
+
+    with pytest.raises(setup_ffmpeg.FFmpegSetupError, match="checksum"):
+        setup_ffmpeg.download_text(setup_ffmpeg.FFMPEG_CHECKSUM_URL)
+    with pytest.raises(setup_ffmpeg.FFmpegSetupError, match="download FFmpeg"):
+        setup_ffmpeg.download_archive(tmp_path / "ffmpeg.zip")
+
+
+def test_download_checksum_parses_digest_and_rejects_garbage(monkeypatch):
+    expected_digest = "A" * 64
+    monkeypatch.setattr(
+        setup_ffmpeg,
+        "download_text",
+        lambda url: f"{expected_digest}  ffmpeg-release-essentials.zip\n",
+    )
+
+    assert setup_ffmpeg.download_checksum() == expected_digest.lower()
+
+    monkeypatch.setattr(setup_ffmpeg, "download_text", lambda url: "not a hash")
+    with pytest.raises(setup_ffmpeg.FFmpegSetupError, match="SHA-256"):
+        setup_ffmpeg.download_checksum()
+
+
+def test_verify_archive_checksum_accepts_match_and_rejects_mismatch(tmp_path):
+    archive_path = tmp_path / "ffmpeg.zip"
+    archive_path.write_bytes(b"archive contents")
+    digest = hashlib.sha256(b"archive contents").hexdigest()
+
+    setup_ffmpeg.verify_archive_checksum(archive_path, digest.upper())
+
+    with pytest.raises(setup_ffmpeg.FFmpegSetupError, match="checksum mismatch"):
+        setup_ffmpeg.verify_archive_checksum(archive_path, "0" * 64)
+
+
+def test_setup_aborts_on_checksum_mismatch_and_cleans_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(setup_ffmpeg, "OUTPUT_DIRECTORY", str(tmp_path))
+    monkeypatch.setattr(
+        setup_ffmpeg,
+        "download_archive",
+        lambda destination: Path(destination).write_bytes(b"tampered archive"),
+    )
+    monkeypatch.setattr(setup_ffmpeg, "download_checksum", lambda: "0" * 64)
+
+    assert setup_ffmpeg.setup_ffmpeg() is False
+    assert not (tmp_path / "ffmpeg.exe").exists()
+    assert not (tmp_path / "ffprobe.exe").exists()
+    assert sorted(entry.name for entry in tmp_path.iterdir()) == []
+
+
+def test_setup_verifies_checksum_and_extracts_successfully(tmp_path, monkeypatch):
+    archive_path = tmp_path / "source.zip"
+    write_archive(
+        archive_path,
+        {
+            "ffmpeg-7.1-essentials_build/bin/ffmpeg.exe": b"ffmpeg",
+            "ffmpeg-7.1-essentials_build/bin/ffprobe.exe": b"ffprobe",
+        },
+    )
+    archive_bytes = archive_path.read_bytes()
+    archive_path.unlink()
+    expected_digest = hashlib.sha256(archive_bytes).hexdigest()
+    output_directory = tmp_path / "bin"
+    monkeypatch.setattr(setup_ffmpeg, "OUTPUT_DIRECTORY", str(output_directory))
+    monkeypatch.setattr(
+        setup_ffmpeg,
+        "download_archive",
+        lambda destination: Path(destination).write_bytes(archive_bytes),
+    )
+    monkeypatch.setattr(setup_ffmpeg, "download_checksum", lambda: expected_digest)
+
+    assert setup_ffmpeg.setup_ffmpeg() is True
+    assert sorted(entry.name for entry in output_directory.iterdir()) == [
+        "ffmpeg.exe",
+        "ffprobe.exe",
+    ]
+    assert (output_directory / "ffmpeg.exe").read_bytes() == b"ffmpeg"
+    assert not (output_directory / setup_ffmpeg.TEMPORARY_ARCHIVE_NAME).exists()

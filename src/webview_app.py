@@ -133,8 +133,7 @@ class WebApi:
         self._window = None
         self.queue.cancel_all()
         with self._settings_lock:
-            settings = dict(self._settings)
-        persist_settings(settings)
+            persist_settings(dict(self._settings))
 
     def _send_event(self, event):
         """Push a JSON event into the page, ignoring a closing window."""
@@ -154,9 +153,13 @@ class WebApi:
         """Return engine details, saved settings, and the current queue."""
         with self._settings_lock:
             settings = dict(self._settings)
-        persist_settings(settings)
+            persist_settings(settings)
 
         ffmpeg_location = find_ffmpeg_location()
+        try:
+            archive_path = archive_file_path()
+        except OSError:
+            archive_path = ""
         return {
             "ok": True,
             "app_version": APP_VERSION,
@@ -171,7 +174,7 @@ class WebApi:
                 "maxParallelFragments": MAX_PARALLEL_FRAGMENTS,
             },
             "settings_path": settings_file_path(),
-            "archive_path": archive_file_path(),
+            "archive_path": archive_path,
             "queue": self.queue.state(),
         }
 
@@ -214,34 +217,33 @@ class WebApi:
         """Persist the page's current preferences."""
         if not isinstance(settings, dict):
             return {"ok": False, "error": "Invalid settings."}
-        normalized = normalize_settings(settings)
-        if not os.path.isdir(normalized["output_directory"]):
-            with self._settings_lock:
-                current_output = self._settings["output_directory"]
-            if os.path.isdir(current_output):
-                normalized["output_directory"] = current_output
-            else:
-                normalized["output_directory"] = default_output_directory()
         with self._settings_lock:
+            normalized = normalize_settings(settings)
+            if not os.path.isdir(normalized["output_directory"]):
+                current_output = self._settings["output_directory"]
+                if os.path.isdir(current_output):
+                    normalized["output_directory"] = current_output
+                else:
+                    normalized["output_directory"] = default_output_directory()
+            if not persist_settings(normalized):
+                return {"ok": False, "error": "Could not save settings to disk."}
             self._settings = normalized
-        if not persist_settings(normalized):
-            return {"ok": False, "error": "Could not save settings to disk."}
         return {"ok": True}
 
     def reset_settings(self):
         """Restore default preferences while keeping a valid output folder."""
         with self._settings_lock:
             current_output = self._settings.get("output_directory", "")
-        reset_values = dict(DEFAULT_SETTINGS)
-        if current_output and os.path.isdir(current_output):
-            reset_values["output_directory"] = current_output
-        else:
-            reset_values["output_directory"] = default_output_directory()
-        normalized = normalize_settings(reset_values)
-        with self._settings_lock:
+            reset_values = dict(DEFAULT_SETTINGS)
+            if current_output and os.path.isdir(current_output):
+                reset_values["output_directory"] = current_output
+            else:
+                reset_values["output_directory"] = default_output_directory()
+            normalized = normalize_settings(reset_values)
+            if not persist_settings(normalized):
+                return {"ok": False, "error": "Could not save settings to disk."}
             self._settings = normalized
-        persist_settings(normalized)
-        return {"ok": True, "settings": dict(normalized)}
+            return {"ok": True, "settings": dict(normalized)}
 
     def choose_folder(self):
         """Show the folder picker and save the chosen output directory."""
@@ -274,9 +276,10 @@ class WebApi:
         with self._settings_lock:
             updated = dict(self._settings)
             updated["output_directory"] = selected_path
-            self._settings = normalize_settings(updated)
-            settings = dict(self._settings)
-        persist_settings(settings)
+            normalized = normalize_settings(updated)
+            if not persist_settings(normalized):
+                return {"ok": False, "error": "Could not save settings to disk."}
+            self._settings = normalized
         return {"ok": True, "path": selected_path}
 
     def choose_cookies_file(self):
@@ -322,9 +325,10 @@ class WebApi:
             updated = dict(self._settings)
             updated["cookies_file"] = selected_path
             updated["cookies_browser"] = "none"
-            self._settings = normalize_settings(updated)
-            settings = dict(self._settings)
-        persist_settings(settings)
+            normalized = normalize_settings(updated)
+            if not persist_settings(normalized):
+                return {"ok": False, "error": "Could not save settings to disk."}
+            self._settings = normalized
         return {"ok": True, "path": selected_path}
 
     def open_folder(self):

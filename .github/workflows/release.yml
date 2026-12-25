@@ -5,21 +5,33 @@ on:
     tags:
       - "v*"
 
+# Least privilege at workflow level; only the publish job receives
+# contents: write, so build and dependency steps never hold a write token.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      python: ${{ steps.versions.outputs.python }}
+      ytdlp: ${{ steps.versions.outputs.ytdlp }}
+      pywebview: ${{ steps.versions.outputs.pywebview }}
+      deno: ${{ steps.versions.outputs.deno }}
+      ffmpeg: ${{ steps.versions.outputs.ffmpeg }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
       - run: pip install --upgrade -r requirements-dev.txt
-      - run: ruff check src tests setup_ffmpeg.py
-      - run: ruff format --check src tests setup_ffmpeg.py
+      - run: ruff check src tests setup_ffmpeg.py verify_build.py
+      - run: ruff format --check src tests setup_ffmpeg.py verify_build.py
       - run: pytest
 
       - name: Verify tag matches application version
@@ -32,12 +44,15 @@ jobs:
 
       - run: python setup_ffmpeg.py
       - run: python -m PyInstaller build.spec
+      - run: python verify_build.py
 
       - name: Generate SHA-256 checksum
         shell: pwsh
         run: |
           $hash = (Get-FileHash -Algorithm SHA256 "dist\Mitch-yt-dlp.exe").Hash.ToLower()
-          "$hash  Mitch-yt-dlp.exe" | Set-Content -Path "dist\Mitch-yt-dlp.exe.sha256" -Encoding ascii
+          $checksumLine = "$hash  Mitch-yt-dlp.exe`n"
+          $checksumPath = Join-Path (Get-Location) "dist\Mitch-yt-dlp.exe.sha256"
+          [System.IO.File]::WriteAllText($checksumPath, $checksumLine, [System.Text.Encoding]::ASCII)
           Write-Output "SHA-256: $hash"
 
       - name: Record bundled engine versions
@@ -47,6 +62,7 @@ jobs:
           $pythonVersion = python -c "import platform; print(platform.python_version())"
           $ytdlpVersion = python -c "import yt_dlp; print(yt_dlp.version.__version__)"
           $pywebviewVersion = python -c "import importlib.metadata; print(importlib.metadata.version('pywebview'))"
+          $denoVersion = python -c "import importlib.metadata; print(importlib.metadata.version('deno'))"
           $ffmpegFirstLine = (& "bin\ffmpeg.exe" -version | Select-Object -First 1)
           if ($ffmpegFirstLine -match '^ffmpeg version (\d+(\.\d+)*)') {
             $ffmpegVersion = $Matches[1]
@@ -56,28 +72,52 @@ jobs:
           "python=$pythonVersion" >> $env:GITHUB_OUTPUT
           "ytdlp=$ytdlpVersion" >> $env:GITHUB_OUTPUT
           "pywebview=$pywebviewVersion" >> $env:GITHUB_OUTPUT
+          "deno=$denoVersion" >> $env:GITHUB_OUTPUT
           "ffmpeg=$ffmpegVersion" >> $env:GITHUB_OUTPUT
-          Write-Output "Bundling Python $pythonVersion, yt-dlp $ytdlpVersion, pywebview $pywebviewVersion and FFmpeg $ffmpegVersion"
+          Write-Output "Bundling Python $pythonVersion, yt-dlp $ytdlpVersion, pywebview $pywebviewVersion, Deno $denoVersion and FFmpeg $ffmpegVersion"
 
-      - name: Create or update GitHub release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: |
+            dist/Mitch-yt-dlp.exe
+            dist/Mitch-yt-dlp.exe.sha256
+
+  publish:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Create or update draft GitHub release and upload assets
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $tag = $env:GITHUB_REF_NAME
-          gh release view $tag --json tagName 2>$null | Out-Null
+
+          $releaseJson = gh release view $tag --json body,isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title $tag --generate-notes
-            if ($LASTEXITCODE -ne 0) { throw "Failed to create release $tag" }
+            gh release create $tag --title $tag --draft --generate-notes
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create draft release $tag" }
+            $releaseJson = gh release view $tag --json body,isDraft
+            if ($LASTEXITCODE -ne 0) { throw "Failed to read draft release $tag" }
           }
+          $release = $releaseJson | ConvertFrom-Json
+          if ($null -eq $release) { throw "Could not parse release metadata for $tag" }
+          $isDraft = [bool]$release.isDraft
 
           # Prepend the engine versions to the (auto-generated) notes, replacing
           # the block on re-runs instead of duplicating it.
-          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
-          gh release view $tag --json body --jq '.body' | Out-File -FilePath $notesPath -Encoding utf8
-          $existingNotes = (Get-Content -Raw -Path $notesPath).Trim()
           $existingNotes = [regex]::Replace(
-            $existingNotes,
+            [string]$release.body,
             '(?s)<!-- bundled-versions -->.*?<!-- /bundled-versions -->',
             ''
           ).Trim()
@@ -86,10 +126,11 @@ jobs:
             '<!-- bundled-versions -->',
             '### Bundled runtime and engine',
             '',
-            "- Python ${{ steps.versions.outputs.python }}",
-            "- yt-dlp ${{ steps.versions.outputs.ytdlp }}",
-            "- pywebview ${{ steps.versions.outputs.pywebview }}",
-            "- FFmpeg ${{ steps.versions.outputs.ffmpeg }}",
+            "- Python ${{ needs.build.outputs.python }}",
+            "- yt-dlp ${{ needs.build.outputs.ytdlp }}",
+            "- pywebview ${{ needs.build.outputs.pywebview }}",
+            "- Deno ${{ needs.build.outputs.deno }} (JavaScript runtime for YouTube challenges)",
+            "- FFmpeg ${{ needs.build.outputs.ffmpeg }}",
             '<!-- /bundled-versions -->'
           ) -join "`n"
 
@@ -98,7 +139,19 @@ jobs:
           } else {
             $notes = $versionBlock
           }
-          Set-Content -Path $notesPath -Value $notes -Encoding utf8
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.Encoding]::UTF8)
 
           gh release edit $tag --notes-file $notesPath
-          gh release upload $tag "dist/Mitch-yt-dlp.exe" "dist/Mitch-yt-dlp.exe.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to update release notes for $tag" }
+
+          gh release upload $tag "dist\Mitch-yt-dlp.exe" "dist\Mitch-yt-dlp.exe.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to upload release assets for $tag" }
+
+          if ($isDraft) {
+            gh release edit $tag --draft=false
+            if ($LASTEXITCODE -ne 0) { throw "Failed to publish release $tag" }
+            Write-Output "Published release $tag"
+          } else {
+            Write-Output "Updated existing published release $tag"
+          }
