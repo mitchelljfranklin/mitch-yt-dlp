@@ -14,9 +14,15 @@ import threading
 import time
 from pathlib import Path
 
-from downloader import YT_DLP_VERSION, find_ffmpeg_location, is_ffmpeg_available
 from version import APP_VERSION
-from web_downloader import DownloadQueue, error_message, preview_url
+from web_downloader import (
+    YT_DLP_VERSION,
+    DownloadQueue,
+    error_message,
+    find_ffmpeg_location,
+    is_ffmpeg_available,
+    preview_url,
+)
 from web_settings import (
     DEFAULT_SETTINGS,
     MAX_PARALLEL_FRAGMENTS,

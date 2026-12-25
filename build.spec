@@ -3,55 +3,60 @@
 PyInstaller spec file for Mitch-yt-dlp.
 
 Builds a single-window (no console) .exe that bundles:
-- The ttkbootstrap GUI
+- The pywebview UI (HTML, CSS, JavaScript, and logo under src/web)
 - yt-dlp and all its extractors / downloaders / post-processors
 - ffmpeg.exe + ffprobe.exe (required; run setup_ffmpeg.py first)
 
-Usage:
-    pyinstaller build.spec
+Usage (from the repository root):
+    python -m PyInstaller build.spec
 
 Output:
     dist/Mitch-yt-dlp.exe
 """
 
 import os
+
 from PyInstaller.utils.hooks import collect_submodules
 
-# ---------------------------------------------------------------------------
-# Collect FFmpeg binaries for bundling (required for MP3 conversion)
-# ---------------------------------------------------------------------------
+WEB_ASSETS_DIRECTORY = os.path.join("src", "web")
+WEB_ASSETS_DESTINATION = "web"
+REQUIRED_WEB_FILES = ("index.html", "styles.css", "app.js", "logo.png")
+ICON_PATH = "icon.ico"
 
-bundled_binaries = []
-bundled_data_files = []
+# ---------------------------------------------------------------------------
+# Validate required build inputs and collect bundled resources
+# ---------------------------------------------------------------------------
 
 path_to_ffmpeg = os.path.join("bin", "ffmpeg.exe")
 path_to_ffprobe = os.path.join("bin", "ffprobe.exe")
 
-# Fail loudly instead of shipping an EXE whose "Convert to MP3" toggle is
-# broken. CI (and releases) always run setup_ffmpeg.py first.
-missing_binaries = [
-    binary_path
-    for binary_path in (path_to_ffmpeg, path_to_ffprobe)
-    if not os.path.exists(binary_path)
+missing_resources = [
+    path
+    for path in (path_to_ffmpeg, path_to_ffprobe, ICON_PATH)
+    if not os.path.exists(path)
 ]
-if missing_binaries:
+missing_resources += [
+    os.path.join(WEB_ASSETS_DIRECTORY, file_name)
+    for file_name in REQUIRED_WEB_FILES
+    if not os.path.exists(os.path.join(WEB_ASSETS_DIRECTORY, file_name))
+]
+if missing_resources:
     raise SystemExit(
-        "Missing FFmpeg binaries: "
-        + ", ".join(missing_binaries)
-        + "\nRun 'python setup_ffmpeg.py' before building."
+        "Missing build resources: "
+        + ", ".join(missing_resources)
+        + "\nRun 'python setup_ffmpeg.py' first and make sure the web assets and icon.ico exist."
     )
 
-bundled_binaries.append((path_to_ffmpeg, "bin"))
-bundled_binaries.append((path_to_ffprobe, "bin"))
+bundled_binaries = [
+    (path_to_ffmpeg, "bin"),
+    (path_to_ffprobe, "bin"),
+]
+bundled_data_files = [
+    (WEB_ASSETS_DIRECTORY, WEB_ASSETS_DESTINATION),
+]
 
 # ---------------------------------------------------------------------------
-# Application icon (bundled for window icon at runtime)
-# ---------------------------------------------------------------------------
-if os.path.exists("icon.ico"):
-    bundled_data_files.append(("icon.ico", "."))
-
-# ---------------------------------------------------------------------------
-# yt-dlp hidden imports (dynamic modules loaded by name at runtime)
+# Hidden imports (plugins and dynamically loaded modules)
 # ---------------------------------------------------------------------------
 
 hidden_imports = [
@@ -62,8 +67,17 @@ hidden_imports = [
 ]
 hidden_imports += collect_submodules("yt_dlp")
 
+# pywebview imports its platform backend inside a function, so make the
+# Windows backend explicit for PyInstaller's module graph.
+hidden_imports += [
+    "webview",
+    "webview.platforms.winforms",
+    "webview.platforms.edgechromium",
+    "webview.platforms.win32",
+]
+
 # ---------------------------------------------------------------------------
-# Analysis – resolve all imports and dependencies
+# Analysis - resolve all imports and dependencies
 # ---------------------------------------------------------------------------
 
 analysis = Analysis(
@@ -110,5 +124,5 @@ executable = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon="icon.ico",
+    icon=ICON_PATH,
 )

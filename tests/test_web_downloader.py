@@ -140,6 +140,90 @@ def patched_engine(monkeypatch, tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# Shared yt-dlp helpers
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/playlist?list=PL123",
+        "https://www.youtube.com/playlist?list=PL123&index=4",
+        "https://example.com/gallery?playlist_id=42",
+    ],
+)
+def test_is_bare_playlist_url_detects_playlists_without_a_video(url):
+    assert web_downloader.is_bare_playlist_url(url) is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/watch?v=abc123&list=PL123",
+        "https://youtu.be/abc123?list=PL123",
+        "https://www.youtube.com/watch?v=abc123",
+        "https://example.com/video",
+        "https://soundcloud.com/artist/sets/album",
+    ],
+)
+def test_is_bare_playlist_url_ignores_videos_and_unknown_urls(url):
+    assert web_downloader.is_bare_playlist_url(url) is False
+
+
+def test_clean_error_message_strips_colour_and_prefix():
+    message = web_downloader.clean_error_message(
+        "\x1b[0;31mERROR:\x1b[0m Video unavailable"
+    )
+
+    assert message == "Video unavailable"
+
+
+def test_download_logger_records_only_cleaned_errors():
+    logger = web_downloader.DownloadLogger()
+
+    logger.debug("debug")
+    logger.info("info")
+    logger.warning("warning")
+    logger.error("ERROR: \x1b[0;31mVideo unavailable\x1b[0m")
+
+    assert logger.error_messages == ["Video unavailable"]
+
+
+def test_resolve_bundled_path_prefers_pyinstaller_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_downloader.sys, "_MEIPASS", str(tmp_path), raising=False)
+
+    assert web_downloader.resolve_bundled_path("bin") == os.path.join(
+        str(tmp_path), "bin"
+    )
+
+
+def test_find_ffmpeg_location_requires_both_binaries(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    binary_directory = tmp_path / "bin"
+    binary_directory.mkdir()
+    (binary_directory / "ffmpeg.exe").write_bytes(b"ffmpeg")
+
+    assert web_downloader.find_ffmpeg_location() is None
+
+    (binary_directory / "ffprobe.exe").write_bytes(b"ffprobe")
+
+    assert web_downloader.find_ffmpeg_location() == str(binary_directory)
+
+
+def test_is_ffmpeg_available_falls_back_to_path(monkeypatch):
+    monkeypatch.setattr(web_downloader, "find_ffmpeg_location", lambda: None)
+    monkeypatch.setattr(web_downloader.shutil, "which", lambda name: None)
+
+    assert web_downloader.is_ffmpeg_available() is False
+
+    monkeypatch.setattr(
+        web_downloader.shutil, "which", lambda name: r"C:\ffmpeg\ffmpeg.exe"
+    )
+
+    assert web_downloader.is_ffmpeg_available() is True
+
+
+# ---------------------------------------------------------------------------
 # Parsing helpers
 # ---------------------------------------------------------------------------
 

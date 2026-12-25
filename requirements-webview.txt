@@ -1,4 +1,0 @@
-# Extra dependency for the optional pywebview prototype (src/web_main.py).
-# The shipped Tk application continues to use requirements.txt.
--r requirements.txt
-pywebview>=6,<7

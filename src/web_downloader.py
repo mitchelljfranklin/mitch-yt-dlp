@@ -1,15 +1,17 @@
 """
-Preview, option building, and download queue for the pywebview prototype.
+Preview extraction, option building, download queue, and shared yt-dlp helpers.
 
 This module has no GUI dependency: the bridge in ``webview_app.py`` passes
-queue events to the page and exposes these functions to JavaScript.  It
-reuses the ttkbootstrap app's FFmpeg discovery, version, error cleaning, and
-playlist helpers so both front ends behave the same way.
+queue events to the page and exposes these functions to JavaScript.  Shared
+FFmpeg discovery, logging, and playlist helpers also live here so the app
+needs only one engine module.
 """
 
 import functools
 import os
 import re
+import shutil
+import sys
 import threading
 import time
 import uuid
@@ -18,22 +20,29 @@ from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 
-from downloader import (
-    AUDIO_ONLY_FORMAT,
-    COMPLETE_PERCENT,
-    PLAYLIST_QUERY_PARAMETERS,
-    DownloadLogger,
-    clean_error_message,
-    find_ffmpeg_location,
-    is_bare_playlist_url,
-    is_ffmpeg_available,
-)
 from web_settings import (
     DEFAULT_FILENAME_TEMPLATE,
     MAX_PARALLEL_FRAGMENTS,
     MIN_PARALLEL_FRAGMENTS,
     archive_file_path,
 )
+
+# Engine identity and bundled tools
+YT_DLP_VERSION = yt_dlp.version.__version__
+FFMPEG_BUNDLE_DIRECTORY = "bin"
+AUDIO_ONLY_FORMAT = "bestaudio/best"
+COMPLETE_PERCENT = 100
+
+ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
+ERROR_MESSAGE_PREFIX = "ERROR:"
+
+# Query parameters that mark a URL as referring to a playlist, and the ones
+# that carry the single video to prefer when both are present.
+PLAYLIST_QUERY_PARAMETERS = ("list", "playlist", "playlist_id")
+VIDEO_QUERY_PARAMETERS = ("v",)
+# Hosts that put the video id in the path, so a ``list`` parameter alone does
+# not mean the link is a playlist.
+VIDEO_PATH_HOSTS = ("youtu.be", "www.youtu.be")
 
 # Queue job lifecycle states
 STATUS_QUEUED = "queued"
@@ -98,6 +107,106 @@ RATE_UNITS = "KMGTPEZY"
 PROGRESS_EMIT_INTERVAL_SECONDS = 0.15
 PREVIEW_SOCKET_TIMEOUT_SECONDS = 15
 ERROR_MESSAGE_LIMIT = 500
+
+
+# ---------------------------------------------------------------------------
+# Shared yt-dlp helpers: bundled paths, FFmpeg, URLs, and logging
+# ---------------------------------------------------------------------------
+
+
+def resolve_bundled_path(relative_path):
+    """
+    Return the absolute path to a bundled resource.
+
+    When running as a PyInstaller one-file EXE, ``sys._MEIPASS`` points to the
+    temporary extraction directory.  In development mode the path is resolved
+    relative to the current working directory.
+    """
+    if getattr(sys, "_MEIPASS", False):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.abspath(relative_path)
+
+
+def find_ffmpeg_location():
+    """
+    Return the directory holding the bundled FFmpeg binaries, or ``None``.
+
+    Both ``ffmpeg.exe`` and ``ffprobe.exe`` must be present, otherwise yt-dlp
+    is left to discover a system-wide FFmpeg installation.
+    """
+    ffmpeg_directory = resolve_bundled_path(FFMPEG_BUNDLE_DIRECTORY)
+    ffmpeg_executable = os.path.join(ffmpeg_directory, "ffmpeg.exe")
+    ffprobe_executable = os.path.join(ffmpeg_directory, "ffprobe.exe")
+    if os.path.exists(ffmpeg_executable) and os.path.exists(ffprobe_executable):
+        return ffmpeg_directory
+    return None
+
+
+def is_ffmpeg_available():
+    """Return ``True`` when FFmpeg is bundled or available on ``PATH``."""
+    return find_ffmpeg_location() is not None or shutil.which("ffmpeg") is not None
+
+
+def clean_error_message(message):
+    """Strip ANSI colour codes and the ``ERROR:`` prefix from a yt-dlp message."""
+    cleaned_message = ANSI_ESCAPE_PATTERN.sub("", message).strip()
+    if cleaned_message.startswith(ERROR_MESSAGE_PREFIX):
+        cleaned_message = cleaned_message[len(ERROR_MESSAGE_PREFIX) :].strip()
+    return cleaned_message
+
+
+def is_bare_playlist_url(url):
+    """
+    Return ``True`` when *url* points at a playlist without a chosen video.
+
+    yt-dlp's ``noplaylist`` option only picks the single video when the URL
+    carries both a video and a playlist (``watch?v=…&list=…``).  A playlist
+    link with no video in it cannot honour "this video only", so the UI
+    rejects that combination instead of silently downloading every entry.
+    The check is deliberately conservative: anything it does not recognise is
+    left to yt-dlp.
+    """
+    parsed_url = urlparse(url)
+    query_parameters = parse_qs(parsed_url.query)
+
+    if not any(name in query_parameters for name in PLAYLIST_QUERY_PARAMETERS):
+        return False
+    if any(name in query_parameters for name in VIDEO_QUERY_PARAMETERS):
+        return False
+    if (
+        parsed_url.netloc.lower() in VIDEO_PATH_HOSTS
+        and parsed_url.path.strip("/") != ""
+    ):
+        return False
+
+    return True
+
+
+class DownloadLogger:
+    """
+    Minimal yt-dlp logger that records cleaned error messages for the UI.
+
+    yt-dlp writes errors through ``logger.error`` whenever a logger is
+    configured, so this keeps diagnostics available even though the packaged
+    app has no console (and ``ignoreerrors`` keeps playlists going).
+    """
+
+    def __init__(self):
+        """Create a logger with an empty list of error messages."""
+        self.error_messages = []
+
+    def debug(self, message):
+        """Ignore debug output."""
+
+    def info(self, message):
+        """Ignore informational output."""
+
+    def warning(self, message):
+        """Ignore warnings; only errors are surfaced after a download."""
+
+    def error(self, message):
+        """Record a cleaned error message for the completion summary."""
+        self.error_messages.append(clean_error_message(str(message)))
 
 
 # ---------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 """
-Mitch-yt-dlp — A modern themed Windows GUI for yt-dlp using ttkbootstrap.
+Mitch-yt-dlp - a modern Windows GUI for yt-dlp.
 
-Entry point. Configures the theme and launches the main application window.
+Entry point. Launches the pywebview desktop window from the repository's
+``src`` directory (or the PyInstaller bundle when frozen).
 """
 
 import os
@@ -9,12 +10,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app import App
+from webview_app import run
 
 
 def main():
-    application = App()
-    application.mainloop()
+    """Launch the pywebview application window."""
+    run()
 
 
 if __name__ == "__main__":

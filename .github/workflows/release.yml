@@ -39,6 +39,7 @@ jobs:
         run: |
           $pythonVersion = python -c "import platform; print(platform.python_version())"
           $ytdlpVersion = python -c "import yt_dlp; print(yt_dlp.version.__version__)"
+          $pywebviewVersion = python -c "import importlib.metadata; print(importlib.metadata.version('pywebview'))"
           $ffmpegFirstLine = (& "bin\ffmpeg.exe" -version | Select-Object -First 1)
           if ($ffmpegFirstLine -match '^ffmpeg version (\d+(\.\d+)*)') {
             $ffmpegVersion = $Matches[1]
@@ -47,8 +48,9 @@ jobs:
           }
           "python=$pythonVersion" >> $env:GITHUB_OUTPUT
           "ytdlp=$ytdlpVersion" >> $env:GITHUB_OUTPUT
+          "pywebview=$pywebviewVersion" >> $env:GITHUB_OUTPUT
           "ffmpeg=$ffmpegVersion" >> $env:GITHUB_OUTPUT
-          Write-Output "Bundling Python $pythonVersion, yt-dlp $ytdlpVersion and FFmpeg $ffmpegVersion"
+          Write-Output "Bundling Python $pythonVersion, yt-dlp $ytdlpVersion, pywebview $pywebviewVersion and FFmpeg $ffmpegVersion"
 
       - name: Create or update GitHub release
         shell: pwsh
@@ -79,6 +81,7 @@ jobs:
             '',
             "- Python ${{ steps.versions.outputs.python }}",
             "- yt-dlp ${{ steps.versions.outputs.ytdlp }}",
+            "- pywebview ${{ steps.versions.outputs.pywebview }}",
             "- FFmpeg ${{ steps.versions.outputs.ffmpeg }}",
             '<!-- /bundled-versions -->'
           ) -join "`n"
